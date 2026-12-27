@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowRight, BookOpen, Calendar, CheckCircle2, Compass, FileText, Flame, Layers3, ListTodo, Loader2, Network, Plus, Sparkles, Target, Zap,
+  ArrowRight, BookOpen, Calendar, CheckCircle2, FileText, Flame, Layers3, ListTodo, Loader2, Plus, Sparkles, Target, Zap,
 } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { useSkills } from '../contexts/SkillContext'
@@ -178,44 +178,20 @@ const Dashboard = () => {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          {roadmap && (
             <button
               type="button"
               onClick={() => navigate('/planner')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{roadmap ? 'Open Planner' : 'Create Study Plan'}</span>
+              <span>Open Planner</span>
             </button>
-            <button
-              type="button"
-              onClick={() => navigate('/graph')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
-            >
-              <Network className="w-3.5 h-3.5 text-indigo-500" />
-              <span>Vault &amp; Graph</span>
-            </button>
-          </div>
+          )}
         </section>
 
-        {/* ── 4 Balanced Overview Cards ──────────────────────────────────── */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <button
-            type="button"
-            onClick={() => navigate('/planner')}
-            className="card-surface p-4 text-left hover:border-orange-500/40 transition-all group"
-          >
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-semibold">Roadmap</span>
-              <Compass className="w-4 h-4 text-orange-500 group-hover:scale-110 transition-transform" />
-            </div>
-            <div className="mt-2 text-base sm:text-lg font-bold text-foreground truncate">
-              {roadmap?.title || 'Not started'}
-            </div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              {roadmap ? `${roadmaps.length} saved plan${roadmaps.length === 1 ? '' : 's'}` : 'Build your path'}
-            </div>
-          </button>
+        {/* ── 3 Focused Overview Cards ───────────────────────────────────── */}
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
 
           <button
             type="button"
