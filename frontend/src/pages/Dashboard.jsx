@@ -245,164 +245,59 @@ const Dashboard = () => {
           </button>
         </section>
 
-        {/* ── Clean 2-Column Workspace ────────────────────────────────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Roadmap Focus */}
-          <div className="lg:col-span-7 min-w-0 space-y-5">
-            {roadmapLoading ? (
-              <div className="card-surface flex items-center justify-center py-20">
-                <Loader2 className="w-7 h-7 animate-spin text-muted-foreground" />
-              </div>
-            ) : roadmap || (roadmaps && roadmaps.length > 0) ? (
-              <div className="space-y-5 animate-fade-in">
-                <RoadmapLibrarySwitcher
-                  roadmaps={roadmaps}
-                  activeRoadmapId={activeRoadmapId}
-                  onSwitchRoadmap={switchRoadmap}
-                  onDeleteRoadmap={deleteRoadmap}
-                  loading={roadmapLoading}
-                />
+        {/* ── Full-Width Roadmap Workspace ───────────────────────────────── */}
+        <div className="w-full min-w-0 space-y-5">
+          {roadmapLoading ? (
+            <div className="card-surface flex items-center justify-center py-20">
+              <Loader2 className="w-7 h-7 animate-spin text-muted-foreground" />
+            </div>
+          ) : roadmap || (roadmaps && roadmaps.length > 0) ? (
+            <div className="space-y-5 animate-fade-in">
+              <RoadmapLibrarySwitcher
+                roadmaps={roadmaps}
+                activeRoadmapId={activeRoadmapId}
+                onSwitchRoadmap={switchRoadmap}
+                onDeleteRoadmap={deleteRoadmap}
+                loading={roadmapLoading}
+              />
 
-                {roadmap?.career_decision && (
-                  <CareerMatchCard careerDecision={roadmap.career_decision} />
-                )}
+              {roadmap?.career_decision && (
+                <CareerMatchCard careerDecision={roadmap.career_decision} />
+              )}
 
-                {roadmap && (
-                  <RoadmapView roadmap={roadmap} onRefresh={refreshRoadmap} />
-                )}
-              </div>
-            ) : (
-              <div className="card-surface p-8 sm:p-10 text-center flex flex-col items-center justify-center min-h-[320px]">
-                <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center mb-4">
-                  <Target className="w-6 h-6 text-orange-500" />
-                </div>
-                <h2 className="text-lg font-bold text-foreground">Start your personalized roadmap</h2>
-                <p className="text-sm text-muted-foreground mt-1.5 max-w-md leading-relaxed">
-                  Generate a step-by-step AI learning path or run a skill gap check against your target role.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/planner?tab=path')}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>AI Study Path</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/planner')}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
-                  >
-                    <Zap className="w-4 h-4 text-orange-500" />
-                    <span>Skill Gap Analyzer</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right: Unified Tasks + Recent Notes */}
-          <div className="lg:col-span-5 min-w-0 space-y-5">
-            <div className="card-surface p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-orange-500" />
-                    Up Next
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/tasks')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <span>Board</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleQuickAdd} className="flex gap-2">
-                <input
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="Add a study task..."
-                  className="flex-1 min-w-0 h-10 px-3.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-orange-500/50 transition-colors"
-                />
-                <button
-                  type="submit"
-                  disabled={addingTask || !newTaskTitle.trim()}
-                  className="h-10 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white transition-all flex items-center justify-center"
-                  aria-label="Add task"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </form>
-
-              {loading ? (
-                <div className="space-y-2">
-                  {[...Array(3)].map((_, i) => <div key={i} className="skeleton h-12" />)}
-                </div>
-              ) : metrics.displayTasks.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-6">
-                  All clear—add a task above or extract checklists from your notes.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {metrics.displayTasks.map((task) => (
-                    <QuickTaskRow
-                      key={task.id}
-                      task={task}
-                      onToggle={handleToggleTask}
-                      isFocus={task.id === metrics.topFocusId}
-                    />
-                  ))}
-                </div>
+              {roadmap && (
+                <RoadmapView roadmap={roadmap} onRefresh={refreshRoadmap} />
               )}
             </div>
-
-            <div className="card-surface p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-indigo-500" />
-                  Recent Vault Notes
-                </h2>
+          ) : (
+            <div className="card-surface p-8 sm:p-10 text-center flex flex-col items-center justify-center min-h-[300px]">
+              <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center mb-4">
+                <Target className="w-6 h-6 text-orange-500" />
+              </div>
+              <h2 className="text-lg font-bold text-foreground">Start your personalized roadmap</h2>
+              <p className="text-sm text-muted-foreground mt-1.5 max-w-md leading-relaxed">
+                Generate a step-by-step AI learning path or run a skill gap check against your target role.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
                 <button
                   type="button"
-                  onClick={() => navigate('/notes')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => navigate('/planner?tab=path')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-xs"
                 >
-                  <span>Open</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <Sparkles className="w-4 h-4" />
+                  <span>AI Study Path</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/planner')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
+                >
+                  <Zap className="w-4 h-4 text-emerald-500" />
+                  <span>Skill Gap Analyzer</span>
                 </button>
               </div>
-
-              {notes.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-2">
-                  No notes yet. Save notes in Vault or clip pages via Gemini MCP.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {notes.slice(0, 4).map((note) => (
-                    <button
-                      key={note.id}
-                      type="button"
-                      onClick={() => navigate(`/notes?note=${encodeURIComponent(note.id)}`)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/40 hover:bg-secondary border border-border/70 text-left transition-colors"
-                    >
-                      <span className="text-xs font-semibold text-foreground truncate">{note.title}</span>
-                      <span className="text-[11px] font-mono text-muted-foreground truncate shrink-0 max-w-[140px]">
-                        {note.file_path}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          </div>
+          )}
         </div>
       </div>
     </AppShell>
