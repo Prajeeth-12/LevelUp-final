@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
-  Brain, ChevronDown, ChevronRight, Columns2, ExternalLink, FileText, Folder, FolderOpen, FolderPlus, ImagePlus, Link2, List, ListTodo, Maximize2, MoreHorizontal, Network, Pin, Plus, Save, Search, Sparkles, Trash2, X,
+  Brain, ChevronDown, ChevronRight, Columns2, ExternalLink, FileText, Folder, FolderOpen, FolderPlus, ImagePlus, Link2, List, ListTodo, Maximize2, MoreHorizontal, Network, Plus, Save, Search, Sparkles, Trash2, X,
 } from 'lucide-react'
 
 const buildNestedFolderTree = (notesList, searchText) => {
@@ -295,15 +295,6 @@ export const VaultNoteWorkspace = ({
   const [showEmptyFolders, setShowEmptyFolders] = useState(false)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
-  const [pinnedIds, setPinnedIds] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('levelup_pinned_notes') || '[]') } catch { return [] }
-  })
-  const [pinnedFolders, setPinnedFolders] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('levelup_pinned_folders') || '[]') } catch { return [] }
-  })
-  const [recentIds, setRecentIds] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('levelup_recent_notes') || '[]') } catch { return [] }
-  })
   const actionsRef = useRef(null)
   const readerRef = useRef(null)
 
@@ -318,45 +309,6 @@ export const VaultNoteWorkspace = ({
       onExplorerOpenChange?.(false)
     }
   }, [editorView])
-
-  useEffect(() => {
-    if (!activeNote?.id) return
-    setRecentIds((prev) => {
-      const next = [activeNote.id, ...prev.filter((id) => id !== activeNote.id)].slice(0, 5)
-      try { localStorage.setItem('levelup_recent_notes', JSON.stringify(next)) } catch {}
-      return next
-    })
-  }, [activeNote?.id])
-
-  const togglePinNote = (e, noteId) => {
-    e.stopPropagation()
-    setPinnedIds((prev) => {
-      const next = prev.includes(noteId) ? prev.filter((id) => id !== noteId) : [noteId, ...prev]
-      try { localStorage.setItem('levelup_pinned_notes', JSON.stringify(next)) } catch {}
-      return next
-    })
-  }
-
-  const togglePinFolder = (e, folderPath) => {
-    e.stopPropagation()
-    setPinnedFolders((prev) => {
-      const next = prev.includes(folderPath) ? prev.filter((f) => f !== folderPath) : [folderPath, ...prev]
-      try { localStorage.setItem('levelup_pinned_folders', JSON.stringify(next)) } catch {}
-      return next
-    })
-  }
-
-  const openFolderInTree = (folderPath) => {
-    setCollapsedFolders((prev) => ({ ...prev, [folderPath]: false }))
-    const match = notes.find((n) => (n.file_path || '').startsWith(`${folderPath}/`))
-    if (match) onOpenNote(match.id)
-  }
-
-  const allNotesById = new Map(notes.map((n) => [n.id, n]))
-  const quickNotes = Array.from(new Set([...pinnedIds, ...recentIds]))
-    .map((id) => allNotesById.get(id))
-    .filter(Boolean)
-    .slice(0, 4)
 
   const scrollToHeading = (headingText) => {
     const container = readerRef.current
@@ -439,79 +391,7 @@ export const VaultNoteWorkspace = ({
             )}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3">
-            {(quickNotes.length > 0 || pinnedFolders.length > 0) && !search.trim() && (
-              <div className="space-y-1 pb-2.5 border-b border-border/60">
-                <div className="px-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  <span>Recent &amp; Pinned</span>
-                  <Pin className="w-3 h-3 opacity-70" />
-                </div>
-                <div className="space-y-0.5">
-                  {pinnedFolders.map((folderPath) => (
-                    <div
-                      key={`pin-folder-${folderPath}`}
-                      className="group flex items-center gap-1 rounded-xl pr-1 hover:bg-secondary/80 text-foreground/90 transition-all"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openFolderInTree(folderPath)}
-                        className="flex-1 min-w-0 text-left px-2.5 py-1.5 flex items-center gap-2"
-                        title={folderPath}
-                      >
-                        <Folder className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                        <span className="text-xs font-semibold truncate">{folderPath}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => togglePinFolder(e, folderPath)}
-                        title="Unpin folder"
-                        className="p-1 rounded-md text-orange-500 hover:text-orange-600"
-                      >
-                        <Pin className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                  {quickNotes.map((n) => {
-                    const isPinned = pinnedIds.includes(n.id)
-                    const isActive = activeNote?.id === n.id
-                    const fileName = (n.file_path || '').split('/').pop()
-                    return (
-                      <div
-                        key={`quick-${n.id}`}
-                        className={`group flex items-center gap-1 rounded-xl pr-1 transition-all ${
-                          isActive
-                            ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 border border-orange-500/20'
-                            : 'hover:bg-secondary/80 text-foreground/90'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onOpenNote(n.id)}
-                          className="flex-1 min-w-0 text-left px-2.5 py-1.5 flex items-start gap-2"
-                        >
-                          <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-75" />
-                          <div className="min-w-0 flex-1">
-                            <div className={`text-xs truncate ${isActive ? 'font-bold' : 'font-medium'}`}>{n.title}</div>
-                            {fileName && <div className="text-[10px] font-mono text-muted-foreground truncate">{fileName}</div>}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => togglePinNote(e, n.id)}
-                          title={isPinned ? 'Unpin note' : 'Pin note'}
-                          className={`p-1 rounded-md transition-opacity ${
-                            isPinned ? 'text-orange-500 opacity-100' : 'text-muted-foreground opacity-45 hover:opacity-100 hover:text-foreground'
-                          }`}
-                        >
-                          <Pin className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
             <div className="px-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
               <span>Folders</span>
               <button
@@ -533,7 +413,6 @@ export const VaultNoteWorkspace = ({
                 {(() => {
                   const renderFolderNode = (node) => {
                     const isCollapsed = !!collapsedFolders[node.path]
-                    const isPinned = pinnedFolders.includes(node.path)
                     return (
                       <div key={node.path} className="space-y-0.5">
                         <div className="flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg hover:bg-secondary/50 group">
@@ -556,27 +435,15 @@ export const VaultNoteWorkspace = ({
                             <span className="truncate">{node.name}</span>
                             <span className="text-[10px] font-medium text-muted-foreground shrink-0">({node.totalCount})</span>
                           </button>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => togglePinFolder(e, node.path)}
-                              title={isPinned ? `Unpin ${node.name}` : `Pin ${node.name}`}
-                              className={`p-1 rounded-md transition-opacity ${
-                                isPinned ? 'text-orange-500 opacity-100' : 'text-muted-foreground opacity-45 hover:opacity-100 hover:text-foreground'
-                              }`}
-                            >
-                              <Pin className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onStartNewInFolder(node.path, '')}
-                              className="p-1 rounded-md hover:bg-secondary text-orange-600 dark:text-orange-400 shrink-0"
-                              title={`New note in ${node.path}`}
-                              aria-label={`Add note in ${node.path}`}
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onStartNewInFolder(node.path, '')}
+                            className="p-1 rounded-md hover:bg-secondary text-orange-600 dark:text-orange-400 shrink-0"
+                            title={`New note in ${node.path}`}
+                            aria-label={`Add note in ${node.path}`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
                         </div>
 
                         {!isCollapsed && (
@@ -585,45 +452,30 @@ export const VaultNoteWorkspace = ({
                             {node.notes.map((n) => {
                               const fileName = (n.file_path || '').split('/').pop()
                               const isActive = activeNote?.id === n.id
-                              const notePinned = pinnedIds.includes(n.id)
                               return (
-                                <div
+                                <button
                                   key={n.id}
-                                  className={`group flex items-center gap-1 rounded-xl pr-1 transition-all ${
+                                  type="button"
+                                  onClick={() => {
+                                    onOpenNote(n.id)
+                                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                      onExplorerOpenChange?.(false)
+                                    }
+                                  }}
+                                  className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-start gap-2 transition-all ${
                                     isActive
                                       ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 border border-orange-500/20'
                                       : 'hover:bg-secondary/80 text-foreground/90'
                                   }`}
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onOpenNote(n.id)
-                                      if (typeof window !== 'undefined' && window.innerWidth < 768) {
-                                        onExplorerOpenChange?.(false)
-                                      }
-                                    }}
-                                    className="flex-1 min-w-0 text-left px-2.5 py-1.5 flex items-start gap-2"
-                                  >
-                                    <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-75" />
-                                    <div className="min-w-0 flex-1">
-                                      <div className={`text-xs truncate ${isActive ? 'font-bold' : 'font-medium'}`}>{n.title}</div>
-                                      {fileName && (
-                                        <div className="text-[10px] font-mono text-muted-foreground truncate">{fileName}</div>
-                                      )}
-                                    </div>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => togglePinNote(e, n.id)}
-                                    title={notePinned ? 'Unpin note' : 'Pin note'}
-                                    className={`p-1 rounded-md transition-opacity ${
-                                      notePinned ? 'text-orange-500 opacity-100' : 'text-muted-foreground opacity-40 hover:opacity-100 hover:text-foreground'
-                                    }`}
-                                  >
-                                    <Pin className="w-3 h-3" />
-                                  </button>
-                                </div>
+                                  <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-75" />
+                                  <div className="min-w-0 flex-1">
+                                    <div className={`text-xs truncate ${isActive ? 'font-bold' : 'font-medium'}`}>{n.title}</div>
+                                    {fileName && (
+                                      <div className="text-[10px] font-mono text-muted-foreground truncate">{fileName}</div>
+                                    )}
+                                  </div>
+                                </button>
                               )
                             })}
                           </div>
