@@ -168,6 +168,30 @@ class DeleteNoteInput(BaseModel):
     file_path_or_title: str = Field(..., min_length=1, max_length=300, description="Exact file_path or title of the Vault note to delete")
 
 
+class AppendToNoteInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    file_path_or_title: str = Field(..., min_length=1, max_length=300, description="Existing file_path or note title to append to")
+    section_markdown: str = Field(..., min_length=1, max_length=20000, description="Markdown content to append to the end of the note")
+
+
+class UpdateTaskInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    task_id_or_title: str = Field(..., min_length=1, max_length=200, description="Task UUID or title to update")
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    status: Optional[TaskStatus] = Field(default=None, description="TODO, IN_PROGRESS, or COMPLETED")
+    priority: Optional[PriorityLevel] = Field(default=None, description="HIGH, MEDIUM, or LOW")
+    deadline: Optional[str] = Field(default=None, description="New ISO date/datetime deadline")
+    estimated_minutes: Optional[int] = Field(default=None, ge=5, le=1440)
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def coerce_task_status(cls, v):
+        if isinstance(v, str) and v.strip().upper() == "NOT_STARTED":
+            return TaskStatus.TODO
+        return v
+
+
 @mcp_server.tool(
     name="levelup_list_notes",
     annotations={"title": "List Vault Notes", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
@@ -553,6 +577,76 @@ async def levelup_delete_note(params: DeleteNoteInput) -> str:
         uow.activities.add(ActivityLog(user_id=uid, event_type="VAULT_NOTE_DELETED", payload={"file_path": note.file_path}))
         await uow.commit()
         return json.dumps(deleted_info, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_append_to_note",
+    annotations={"title": "Append to Vault Note", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+)
+async def levelup_append_to_note(params: AppendToNoteInput) -> str:
+    """Append a Markdown section or study log to an existing Vault note without overwriting its content."""
+    uid = _active_user_id()
+    needle = params.file_path_or_title.replace("\\", "/").strip().lstrip("/")
+    low = needle.lower()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        notes = uow.vault.list_by_user(uid)
+        note = next((n for n in notes if n.file_path == needle or n.title == needle), None)
+        if not note:
+            note = next((n for n in notes if n.file_path.lower() == low or n.title.lower() == low), None)
+        if not note:
+            return json.dumps({"error": f"Note '{params.file_path_or_title}' not found. Call levelup_list_notes or levelup_save_note."})
+
+        store = blob_mod.get_blob_store()
+        raw = store.get_object(note.s3_key)
+        existing = raw.decode("utf-8", errors="replace") if raw is not None else ""
+        updated_body = (existing.rstrip() + "\n\n" + params.section_markdown.strip() + "\n") if existing.strip() else (params.section_markdown.strip() + "\n")
+        uc = SyncVaultUseCase(uow, store)
+        summary = await uc.execute(uid, [SyncFileInput(file_path=note.file_path, content=updated_body)], prune=False)
+        return json.dumps({"appended": True, "file_path": note.file_path, "title": note.title, "summary": summary}, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_update_task",
+    annotations={"title": "Update / Reschedule Task", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+)
+async def levelup_update_task(params: UpdateTaskInput) -> str:
+    """Update a study task's deadline, estimated_minutes, priority, title, notes, or status in one call."""
+    uid = _active_user_id()
+    needle = params.task_id_or_title.strip()
+    low = needle.lower()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        tasks = uow.tasks.list_by_user(uid)
+        task = next((t for t in tasks if t.id == needle), None) or next((t for t in tasks if (t.title or "").lower() == low), None)
+        if not task:
+            partials = [t for t in tasks if low in (t.title or "").lower()]
+            if len(partials) == 1:
+                task = partials[0]
+            elif len(partials) > 1:
+                return json.dumps({"error": "Multiple tasks match. Pass exact task id.", "matches": [{"id": t.id, "title": t.title} for t in partials[:5]]})
+        if not task:
+            return json.dumps({"error": f"No task found matching '{needle}'."})
+
+        if params.title is not None:
+            task.title = params.title
+        if params.priority is not None:
+            task.priority = params.priority
+        if params.estimated_minutes is not None:
+            task.estimated_minutes = params.estimated_minutes
+        if params.notes is not None:
+            task.notes = params.notes
+        if params.deadline is not None:
+            task.deadline = datetime.fromisoformat(params.deadline.replace("Z", "+00:00"))
+        if params.status is not None:
+            apply_task_status(uow, uid, task, params.status)
+        await uow.commit()
+        return json.dumps({
+            "id": task.id,
+            "title": task.title,
+            "status": task.status.value,
+            "priority": task.priority.value,
+            "estimated_minutes": task.estimated_minutes,
+            "deadline": task.deadline.isoformat() if task.deadline else None,
+        }, indent=2)
 
 
 def create_mcp_asgi_app():

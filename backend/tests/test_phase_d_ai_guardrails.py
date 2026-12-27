@@ -101,7 +101,21 @@ def test_agent_tools_catalog_and_new_action_mappings():
         "link_related_notes",
         "read_vault_note",
         "search_vault_notes",
+        "list_tasks",
+        "list_skills",
+        "get_learning_profile",
+        "list_vault_notes",
+        "update_task",
+        "append_to_vault_note",
+        "delete_vault_note",
     }
+
+    upd_act = _tool_call_to_action("update_task", {"task_title": "Trie", "deadline": "2026-12-30", "estimated_minutes": 45})
+    assert upd_act["type"] == "UPDATE_TASK" and upd_act["data"]["estimated_minutes"] == 45
+    app_act = _tool_call_to_action("append_to_vault_note", {"note_path_or_title": "DSA/Trie.md", "section_markdown": "## Complexity\nO(L)"})
+    assert app_act["type"] == "APPEND_VAULT_NOTE"
+    del_act = _tool_call_to_action("delete_vault_note", {"note_path_or_title": "DSA/Trie.md"})
+    assert del_act["type"] == "DELETE_VAULT_NOTE"
 
     note_act = _tool_call_to_action("create_or_update_vault_note", {"file_path": "Algo/TwoPointers", "content": "# Two Pointers\nO(n)"})
     assert note_act["type"] == "UPSERT_VAULT_NOTE"

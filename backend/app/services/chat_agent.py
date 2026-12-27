@@ -228,9 +228,114 @@ AGENT_TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_tasks",
+            "description": "List Kanban tasks with optional status or priority filter (read-only). Use before creating or updating tasks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string", "enum": ["TODO", "IN_PROGRESS", "COMPLETED"]},
+                    "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_skills",
+            "description": "List tracked skills with progress % and status (read-only).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_learning_profile",
+            "description": "Get profile, active career roadmap phases, and career goals (read-only).",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_vault_notes",
+            "description": "Browse Vault folders and note filenames (read-only).",
+            "parameters": {
+                "type": "object",
+                "properties": {"folder": {"type": "string"}},
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_task",
+            "description": "Reschedule or edit an existing task (deadline, estimated_minutes, priority, status, title, or notes).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_title": {"type": "string", "description": "Existing task title to match"},
+                    "title": {"type": "string"},
+                    "deadline": {"type": "string", "description": "New ISO date YYYY-MM-DD or datetime"},
+                    "estimated_minutes": {"type": "integer"},
+                    "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
+                    "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]},
+                    "notes": {"type": "string"},
+                },
+                "required": ["task_title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "append_to_vault_note",
+            "description": "Append a Markdown section or notes to an existing Cloud Vault note without overwriting it.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "note_path_or_title": {"type": "string", "description": "Existing file_path or note title"},
+                    "section_markdown": {"type": "string", "description": "Markdown block to append at the end"},
+                },
+                "required": ["note_path_or_title", "section_markdown"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_vault_note",
+            "description": "Delete a Cloud Vault note by file_path or title when explicitly asked.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "note_path_or_title": {"type": "string", "description": "file_path or title of the note to delete"},
+                },
+                "required": ["note_path_or_title"],
+            },
+        },
+    },
 ]
 
-READ_ONLY_TOOLS = {"read_vault_note", "search_vault_notes"}
+READ_ONLY_TOOLS = {
+    "read_vault_note",
+    "search_vault_notes",
+    "list_tasks",
+    "list_skills",
+    "get_learning_profile",
+    "list_vault_notes",
+}
 
 # Maps tool call names to the action format the frontend already understands
 def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -333,6 +438,32 @@ def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "type": "LINK_RELATED_NOTES",
             "data": {"notePathOrTitle": args.get("note_path_or_title", "")},
         }
+    if name == "update_task":
+        return {
+            "type": "UPDATE_TASK",
+            "data": {
+                "taskTitle": args.get("task_title", ""),
+                "title": args.get("title"),
+                "deadline": args.get("deadline"),
+                "estimated_minutes": args.get("estimated_minutes"),
+                "priority": args.get("priority"),
+                "status": args.get("status"),
+                "notes": args.get("notes"),
+            },
+        }
+    if name == "append_to_vault_note":
+        return {
+            "type": "APPEND_VAULT_NOTE",
+            "data": {
+                "notePathOrTitle": args.get("note_path_or_title", ""),
+                "sectionMarkdown": args.get("section_markdown", ""),
+            },
+        }
+    if name == "delete_vault_note":
+        return {
+            "type": "DELETE_VAULT_NOTE",
+            "data": {"notePathOrTitle": args.get("note_path_or_title", "")},
+        }
     return {"type": name.upper(), "data": args}
 
 
@@ -348,6 +479,92 @@ def _execute_read_tool(
         return {"error": f"Unknown read tool: {name}"}
     if not uow or not user_id:
         return {"error": "Cloud Vault lookup unavailable in offline mode"}
+    if name == "list_tasks":
+        try:
+            tasks = uow.tasks.list_by_user(user_id)
+            st = (args.get("status") or "").strip().upper()
+            if st == "NOT_STARTED":
+                st = "TODO"
+            pr = (args.get("priority") or "").strip().upper()
+            if st:
+                tasks = [t for t in tasks if t.status.value == st]
+            if pr:
+                tasks = [t for t in tasks if t.priority.value == pr]
+            return {
+                "count": len(tasks),
+                "tasks": [
+                    {
+                        "id": t.id,
+                        "title": t.title,
+                        "status": t.status.value,
+                        "priority": t.priority.value,
+                        "estimated_minutes": t.estimated_minutes,
+                        "deadline": t.deadline.isoformat() if t.deadline else None,
+                    }
+                    for t in tasks[:25]
+                ],
+            }
+        except Exception as exc:
+            return {"error": f"Failed to list tasks: {exc}"}
+    if name == "list_skills":
+        try:
+            skills = uow.skills.list_with_details(user_id)
+            st = (args.get("status") or "").strip().upper()
+            if st:
+                skills = [s for s in skills if s.status.value == st]
+            return {
+                "count": len(skills),
+                "skills": [
+                    {
+                        "id": s.id,
+                        "name": s.skill.name if s.skill else s.skill_id,
+                        "status": s.status.value,
+                        "progress": s.progress,
+                        "priority": s.priority.value,
+                    }
+                    for s in skills[:30]
+                ],
+            }
+        except Exception as exc:
+            return {"error": f"Failed to list skills: {exc}"}
+    if name == "get_learning_profile":
+        try:
+            profile = uow.users.get_profile(user_id)
+            roadmap = uow.roadmaps.get_active(user_id)
+            goals = uow.goals.list_by_user(user_id)
+            return {
+                "profile": {
+                    "target_role": profile.target_role,
+                    "hours_per_week": profile.hours_per_week,
+                    "skills": list(profile.skills_json or []),
+                } if profile else None,
+                "active_roadmap": {
+                    "title": roadmap.title,
+                    "target_role": roadmap.target_role,
+                    "phases": [
+                        {"order": p.phase_order, "title": p.title, "status": p.status.value}
+                        for p in sorted(roadmap.phases, key=lambda x: x.phase_order)
+                    ],
+                } if roadmap else None,
+                "goals": [{"title": g.title, "status": g.status.value, "target_date": g.target_date} for g in goals],
+            }
+        except Exception as exc:
+            return {"error": f"Failed to load profile: {exc}"}
+    if name == "list_vault_notes":
+        try:
+            folder = (args.get("folder") or "").strip().strip("/").lower()
+            notes = uow.vault.list_by_user(user_id)
+            if folder:
+                notes = [n for n in notes if n.file_path.lower().startswith(f"{folder}/")]
+            return {
+                "count": len(notes),
+                "notes": [
+                    {"id": n.id, "title": n.title, "file_path": n.file_path, "tags": list(n.tags_json or [])}
+                    for n in notes[:40]
+                ],
+            }
+        except Exception as exc:
+            return {"error": f"Failed to list notes: {exc}"}
     if name == "search_vault_notes":
         query = (args.get("query") or "").strip()
         tag = (args.get("tag") or "").strip()

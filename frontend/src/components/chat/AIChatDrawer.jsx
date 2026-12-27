@@ -99,7 +99,7 @@ export const AIChatDrawer = ({
   isResizing = false,
   onResizingChange,
 }) => {
-  const { tasks, createTask, moveToStatus, setTaskPriority, deleteTask, refreshTasks } = useTasks()
+  const { tasks, createTask, updateTask, moveToStatus, setTaskPriority, deleteTask, refreshTasks } = useTasks()
   const { skills, createSkill, updateSkill, updateSkillSubskills } = useSkills()
   const { addGoal } = useGoals()
   const { roadmap, refreshRoadmap } = useRoadmap()
@@ -504,6 +504,50 @@ export const AIChatDrawer = ({
             })
           } else {
             executed.push({ type: 'SKIPPED', label: `Skipped auto-link: note "${act.data?.notePathOrTitle || ''}" not found` })
+          }
+        } else if (act.type === 'UPDATE_TASK') {
+          const targetTask = findTaskMatch(act.data)
+          if (targetTask) {
+            const patch = {}
+            if (act.data.title) patch.title = act.data.title
+            if (act.data.deadline) patch.deadline = act.data.deadline
+            if (act.data.estimated_minutes != null) patch.estimated_minutes = Number(act.data.estimated_minutes)
+            if (act.data.priority) patch.priority = act.data.priority
+            if (act.data.notes != null) patch.notes = act.data.notes
+            if (act.data.status) patch.status = act.data.status === 'NOT_STARTED' ? 'TODO' : act.data.status
+            await updateTask(targetTask.id, patch)
+            executed.push({ type: 'UPDATE_TASK', label: `Updated task "${targetTask.title}"` })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped update: task "${act.data?.taskTitle || 'unknown'}" not found` })
+          }
+        } else if (act.type === 'APPEND_VAULT_NOTE') {
+          const needle = (act.data?.notePathOrTitle || '').trim().toLowerCase()
+          const targetNote = vaultNotes.find(n =>
+            n.file_path?.toLowerCase() === needle ||
+            n.title?.toLowerCase() === needle ||
+            (needle && (n.file_path?.toLowerCase().includes(needle) || n.title?.toLowerCase().includes(needle)))
+          )
+          if (targetNote) {
+            const detail = await v1Api.getVaultNote(targetNote.id)
+            const prev = (detail?.content || '').trimEnd()
+            const nextBody = prev ? `${prev}\n\n${(act.data?.sectionMarkdown || '').trim()}\n` : `${(act.data?.sectionMarkdown || '').trim()}\n`
+            await v1Api.saveVaultNote(targetNote.file_path, nextBody, detail?.source_url || null)
+            v1Api.listVaultNotes().then(n => setVaultNotes(Array.isArray(n) ? n : [])).catch(() => {})
+            window.dispatchEvent(new CustomEvent('levelup:vault-updated'))
+            executed.push({ type: 'APPEND_VAULT_NOTE', label: `Appended notes to "${targetNote.file_path}"` })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped append: note "${act.data?.notePathOrTitle || ''}" not found` })
+          }
+        } else if (act.type === 'DELETE_VAULT_NOTE') {
+          const needle = (act.data?.notePathOrTitle || '').trim().toLowerCase()
+          const targetNote = vaultNotes.find(n => n.file_path?.toLowerCase() === needle || n.title?.toLowerCase() === needle)
+          if (targetNote) {
+            await v1Api.deleteVaultNote(targetNote.id)
+            v1Api.listVaultNotes().then(n => setVaultNotes(Array.isArray(n) ? n : [])).catch(() => {})
+            window.dispatchEvent(new CustomEvent('levelup:vault-updated'))
+            executed.push({ type: 'DELETE_VAULT_NOTE', label: `Deleted Vault Note "${targetNote.file_path}"` })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped delete: note "${act.data?.notePathOrTitle || ''}" not found` })
           }
         }
       } catch (err) {
@@ -1052,6 +1096,9 @@ export const AIChatDrawer = ({
                                  act.type === 'UPDATE_ROADMAP_PHASE' ? `🧭 Roadmap Phase: ${act.data?.phaseTitle || `#${(act.data?.phaseIndex ?? 0) + 1}`} → ${act.data?.status}` :
                                  act.type === 'EXTRACT_NOTE_TASKS' ? `📋 Extract Tasks: ${act.data?.notePathOrTitle}` :
                                  act.type === 'LINK_RELATED_NOTES' ? `🔗 Auto-Link Note: ${act.data?.notePathOrTitle}` :
+                                 act.type === 'UPDATE_TASK' ? `✏️ Update Task: ${act.data?.taskTitle}` :
+                                 act.type === 'APPEND_VAULT_NOTE' ? `➕ Append Note: ${act.data?.notePathOrTitle}` :
+                                 act.type === 'DELETE_VAULT_NOTE' ? `🗑️ Delete Note: ${act.data?.notePathOrTitle}` :
                                  act.type === 'DELETE_TASK' ? `🗑️ Delete Task: ${act.data?.taskTitle}` :
                                  act.data?.title || 'Proposed Change'}
                               </span>
