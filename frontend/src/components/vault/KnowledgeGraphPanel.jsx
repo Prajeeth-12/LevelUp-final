@@ -668,6 +668,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
         <VaultNoteWorkspace
           search={search}
           onSearchChange={setSearch}
+          notes={notes}
+          graphData={obsidianGraph}
           groupedNotes={groupedNotes}
           activeNote={activeNote}
           editorView={editorView}
@@ -693,6 +695,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           onLinkRelated={handleLinkRelated}
           onExtractTasks={handleExtractTasks}
           onQuizNote={handleQuizActiveNote}
+          onOpenFullGraph={() => setWorkspaceTab('graph')}
         />
       )}
 

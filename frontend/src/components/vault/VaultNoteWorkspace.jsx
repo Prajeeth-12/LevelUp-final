@@ -2,8 +2,119 @@ import React, { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
-  Brain, ChevronDown, ChevronRight, Columns2, ExternalLink, FileText, Folder, FolderOpen, FolderPlus, ImagePlus, Link2, ListTodo, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Save, Search, Sparkles, Trash2, X,
+  Brain, ChevronDown, ChevronRight, Columns2, ExternalLink, FileText, Folder, FolderOpen, FolderPlus, ImagePlus, Link2, List, ListTodo, Maximize2, MoreHorizontal, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pin, Plus, Save, Search, Sparkles, Trash2, X,
 } from 'lucide-react'
+
+const extractMarkdownOutline = (md) => {
+  if (!md) return []
+  const cleaned = md.replace(/^---\s*\n[\s\S]*?\n---\s*\n/, '')
+  const out = []
+  let inFence = false
+  for (const line of cleaned.split('\n')) {
+    if (/^```/.test(line.trim())) { inFence = !inFence; continue }
+    if (inFence) continue
+    const m = line.match(/^(#{1,3})\s+(.+?)\s*$/)
+    if (m) out.push({ level: m[1].length, text: m[2].replace(/[*_`[\]]/g, '') })
+  }
+  return out
+}
+
+const MiniLocalGraph = ({ activeNote, graphData, onOpenNote, onOpenFullGraph }) => {
+  if (!activeNote?.id) {
+    return (
+      <div className="h-44 rounded-2xl border border-border/70 bg-secondary/20 flex flex-col items-center justify-center text-center px-4 text-[11px] text-muted-foreground">
+        <Network className="w-5 h-5 mb-1.5 opacity-50" />
+        Save or select a note to see its local connections
+      </div>
+    )
+  }
+
+  const centerNodeId = `note:${activeNote.id}`
+  const nodeById = new Map((graphData?.nodes || []).map((n) => [n.id, n]))
+  const neighbors = []
+  const seen = new Set([centerNodeId])
+
+  for (const lk of graphData?.links || []) {
+    const s = typeof lk.source === 'object' ? lk.source?.id : lk.source
+    const t = typeof lk.target === 'object' ? lk.target?.id : lk.target
+    if (s === centerNodeId && t && !seen.has(t) && nodeById.has(t)) {
+      seen.add(t)
+      neighbors.push(nodeById.get(t))
+    } else if (t === centerNodeId && s && !seen.has(s) && nodeById.has(s)) {
+      seen.add(s)
+      neighbors.push(nodeById.get(s))
+    }
+  }
+  // Fallback to tags/backlinks if graphData hasn't synced yet
+  if (neighbors.length === 0) {
+    for (const tag of (activeNote.tags || []).slice(0, 4)) {
+      neighbors.push({ id: `tag:${tag}`, type: 'tag', label: `#${tag}` })
+    }
+    for (const bk of (activeNote.backlinks || []).slice(0, 4)) {
+      neighbors.push({ id: `note:${bk.id}`, entity_id: bk.id, type: 'note', label: bk.title })
+    }
+  }
+
+  const shown = neighbors.slice(0, 7)
+  const cx = 128
+  const cy = 88
+  const r = 56
+
+  return (
+    <div className="relative h-44 rounded-2xl border border-border/80 bg-background/80 overflow-hidden">
+      <button
+        type="button"
+        onClick={onOpenFullGraph}
+        title="Expand to full Knowledge Graph"
+        aria-label="Expand to full Knowledge Graph"
+        className="absolute top-2 right-2 z-10 p-1.5 rounded-lg bg-card/90 hover:bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <Maximize2 className="w-3 h-3" />
+      </button>
+
+      <svg viewBox="0 0 256 176" className="w-full h-full select-none">
+        {shown.map((nb, idx) => {
+          const angle = (idx / Math.max(1, shown.length)) * Math.PI * 2 - Math.PI / 2
+          const nx = cx + Math.cos(angle) * r
+          const ny = cy + Math.sin(angle) * r
+          const color =
+            nb.type === 'note' ? '#6366f1'
+            : nb.type === 'tag' ? '#a855f7'
+            : nb.type === 'task' ? '#f59e0b'
+            : '#10b981'
+          const clickable = nb.type === 'note' && nb.entity_id
+          return (
+            <g
+              key={nb.id}
+              onClick={() => clickable && onOpenNote(nb.entity_id)}
+              className={clickable ? 'cursor-pointer' : ''}
+            >
+              <line x1={cx} y1={cy} x2={nx} y2={ny} stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.2" />
+              <circle cx={nx} cy={ny} r="6.5" fill={color} fillOpacity="0.22" stroke={color} strokeWidth="1.5" />
+              <text
+                x={nx}
+                y={ny + (ny >= cy ? 14 : -10)}
+                textAnchor="middle"
+                fontSize="8.5"
+                fill="currentColor"
+                fillOpacity="0.78"
+                className="font-medium"
+              >
+                {(nb.label || '').slice(0, 18)}
+              </text>
+            </g>
+          )
+        })}
+
+        <circle cx={cx} cy={cy} r="13" fill="#f97316" fillOpacity="0.18" />
+        <circle cx={cx} cy={cy} r="7.5" fill="#f97316" />
+        <text x={cx} y={cy + 20} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="currentColor">
+          {(activeNote.title || 'Note').slice(0, 22)}
+        </text>
+      </svg>
+    </div>
+  )
+}
 
 const splitVaultPath = (rawPath) => {
   const clean = (rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '')
@@ -32,6 +143,8 @@ const formatSourceHost = (url) => {
 export const VaultNoteWorkspace = ({
   search,
   onSearchChange,
+  notes = [],
+  graphData,
   groupedNotes,
   activeNote,
   editorView,
@@ -57,19 +170,63 @@ export const VaultNoteWorkspace = ({
   onLinkRelated,
   onExtractTasks,
   onQuizNote,
+  onOpenFullGraph,
 }) => {
   const [explorerOpen, setExplorerOpen] = useState(true)
+  const [contextOpen, setContextOpen] = useState(true)
   const [actionsOpen, setActionsOpen] = useState(false)
   const [collapsedFolders, setCollapsedFolders] = useState({})
   const [showEmptyFolders, setShowEmptyFolders] = useState(false)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
+  const [pinnedIds, setPinnedIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('levelup_pinned_notes') || '[]') } catch { return [] }
+  })
+  const [recentIds, setRecentIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('levelup_recent_notes') || '[]') } catch { return [] }
+  })
   const actionsRef = useRef(null)
+  const readerRef = useRef(null)
 
   const activeFolders = groupedNotes.filter((g) => g.items.length > 0)
   const emptyFolders = groupedNotes.filter((g) => g.items.length === 0)
   const folderOptions = Array.from(new Set(['Study', 'DSA', 'Systems', 'Notes', ...groupedNotes.map((g) => g.folder)]))
   const { folder: draftFolder, fileName: draftFileName } = splitVaultPath(draftPath)
+  const outlineItems = extractMarkdownOutline(editorView === 'preview' ? (activeNote?.content || activeNote?.excerpt || '') : draftContent)
+
+  useEffect(() => {
+    if (!activeNote?.id) return
+    setRecentIds((prev) => {
+      const next = [activeNote.id, ...prev.filter((id) => id !== activeNote.id)].slice(0, 5)
+      try { localStorage.setItem('levelup_recent_notes', JSON.stringify(next)) } catch {}
+      return next
+    })
+  }, [activeNote?.id])
+
+  const togglePinNote = (e, noteId) => {
+    e.stopPropagation()
+    setPinnedIds((prev) => {
+      const next = prev.includes(noteId) ? prev.filter((id) => id !== noteId) : [noteId, ...prev]
+      try { localStorage.setItem('levelup_pinned_notes', JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+
+  const allNotesById = new Map(notes.map((n) => [n.id, n]))
+  const quickNotes = Array.from(new Set([...pinnedIds, ...recentIds]))
+    .map((id) => allNotesById.get(id))
+    .filter(Boolean)
+    .slice(0, 4)
+
+  const scrollToHeading = (headingText) => {
+    const container = readerRef.current
+    if (!container) return
+    const headings = container.querySelectorAll('h1, h2, h3')
+    const target = Array.from(headings).find(
+      (el) => el.textContent?.trim().toLowerCase() === headingText.trim().toLowerCase()
+    )
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const toggleFolder = (folder) => {
     setCollapsedFolders((prev) => ({ ...prev, [folder]: !prev[folder] }))
@@ -148,7 +305,67 @@ export const VaultNoteWorkspace = ({
             )}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3">
+            {quickNotes.length > 0 && !search.trim() && (
+              <div className="space-y-1 pb-2.5 border-b border-border/60">
+                <div className="px-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <span>Recent &amp; Pinned</span>
+                  <Pin className="w-3 h-3 opacity-70" />
+                </div>
+                <div className="space-y-0.5">
+                  {quickNotes.map((n) => {
+                    const isPinned = pinnedIds.includes(n.id)
+                    const isActive = activeNote?.id === n.id
+                    const fileName = (n.file_path || '').split('/').pop()
+                    return (
+                      <div
+                        key={`quick-${n.id}`}
+                        className={`group flex items-center gap-1 rounded-xl pr-1 transition-all ${
+                          isActive
+                            ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 border border-orange-500/20'
+                            : 'hover:bg-secondary/80 text-foreground/90'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenNote(n.id)}
+                          className="flex-1 min-w-0 text-left px-2.5 py-1.5 flex items-start gap-2"
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-75" />
+                          <div className="min-w-0 flex-1">
+                            <div className={`text-xs truncate ${isActive ? 'font-bold' : 'font-medium'}`}>{n.title}</div>
+                            {fileName && <div className="text-[10px] font-mono text-muted-foreground truncate">{fileName}</div>}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => togglePinNote(e, n.id)}
+                          title={isPinned ? 'Unpin note' : 'Pin note'}
+                          className={`p-1 rounded-md transition-opacity ${
+                            isPinned ? 'text-orange-500 opacity-100' : 'text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground'
+                          }`}
+                        >
+                          <Pin className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="px-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <span>Folders</span>
+              <button
+                type="button"
+                onClick={() => setCreatingFolder((v) => !v)}
+                className="p-0.5 rounded hover:bg-secondary text-muted-foreground hover:text-orange-500"
+                title="New folder"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {activeFolders.length === 0 && emptyFolders.length === 0 ? (
               <p className="text-xs text-muted-foreground py-8 text-center px-2">
                 No notes yet. Click <strong>New Note</strong> or the folder icon above.
@@ -392,6 +609,16 @@ export const VaultNoteWorkspace = ({
                     )}
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setContextOpen((v) => !v)}
+                  className="hidden lg:inline-flex p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors shrink-0"
+                  title={contextOpen ? 'Hide graph & outline panel' : 'Show graph & outline panel'}
+                  aria-label={contextOpen ? 'Hide graph & outline panel' : 'Show graph & outline panel'}
+                >
+                  {contextOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -519,7 +746,7 @@ export const VaultNoteWorkspace = ({
               </div>
             ) : (
               /* Full-Height Native Document Reader */
-              <div className="flex-1 min-h-0 overflow-y-auto">
+              <div ref={readerRef} className="flex-1 min-h-0 overflow-y-auto">
                 <article className="max-w-[74ch] mx-auto w-full px-6 sm:px-10 lg:px-14 py-7 sm:py-10 space-y-6">
                   {(formatSourceHost(activeNote.source_url) || activeNote.tags?.length > 0) && (
                     <div className="flex flex-wrap items-center gap-2 pb-2">
@@ -582,6 +809,72 @@ export const VaultNoteWorkspace = ({
           </div>
         )}
       </div>
+
+      {/* Right Pane: Local Graph & Outline Sidebar */}
+      {contextOpen && (
+        <aside className="hidden lg:flex w-72 shrink-0 border-l border-border bg-card/40 flex-col min-h-0">
+          <div className="px-4 py-3 border-b border-border/70 flex items-center justify-between gap-2 shrink-0">
+            <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
+              <Network className="w-3.5 h-3.5 text-orange-500" /> Graph &amp; Context
+            </span>
+            <div className="flex items-center gap-1">
+              {onOpenFullGraph && (
+                <button
+                  type="button"
+                  onClick={onOpenFullGraph}
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                  title="Open full Knowledge Graph"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setContextOpen(false)}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                title="Close panel"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-5">
+            <MiniLocalGraph
+              activeNote={activeNote}
+              graphData={graphData}
+              onOpenNote={onOpenNote}
+              onOpenFullGraph={onOpenFullGraph}
+            />
+
+            <div className="space-y-2 pt-2 border-t border-border/60">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                <List className="w-3.5 h-3.5 text-muted-foreground" /> Outline
+              </div>
+              {outlineItems.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">
+                  Add <code className="font-mono"># Headings</code> to see a quick outline here.
+                </p>
+              ) : (
+                <div className="space-y-1 border-l border-border/70 ml-1.5 pl-2.5">
+                  {outlineItems.map((item, idx) => (
+                    <button
+                      key={`${idx}-${item.text}`}
+                      type="button"
+                      onClick={() => scrollToHeading(item.text)}
+                      style={{ paddingLeft: `${(item.level - 1) * 10}px` }}
+                      className="w-full text-left py-1 text-xs text-muted-foreground hover:text-orange-600 dark:hover:text-orange-400 truncate transition-colors block"
+                      title={item.text}
+                    >
+                      {item.text}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+      )}
     </div>
   )
 }
