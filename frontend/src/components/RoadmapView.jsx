@@ -119,7 +119,7 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
                       disabled={updating}
                       className={`absolute left-0 flex-shrink-0 w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${isCompleted
                         ? 'bg-emerald-500 text-white'
-                        : 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
+                        : 'bg-blue-600 text-white'
                         }`}
                     >
                       {isCompleted ? <CheckCircle2 className="w-3 h-3 sm:w-4 sm:h-4" /> : index + 1}
@@ -145,16 +145,18 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
                           <button
                             onClick={() => handlePhaseToggle(index, phase.status)}
                             disabled={updating}
-                            className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors group"
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors ${
+                              isCompleted
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white border border-emerald-500/20'
+                            }`}
                           >
-                            <span className="text-[10px] uppercase font-medium text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300">
-                              {isCompleted ? 'Completed' : 'Mark Done'}
-                            </span>
                             {isCompleted ? (
-                              <CheckSquare className="w-4 h-4 text-emerald-500" />
+                              <CheckSquare className="w-3.5 h-3.5" />
                             ) : (
-                              <Square className="w-4 h-4 text-gray-300 dark:text-zinc-600 group-hover:text-gray-400 dark:group-hover:text-gray-500 transition-colors" />
+                              <Square className="w-3.5 h-3.5" />
                             )}
+                            <span>{isCompleted ? 'Completed' : 'Mark Done'}</span>
                           </button>
                           {phase.duration && (
                             <span className="text-[10px] sm:text-xs text-gray-400 dark:text-gray-500">
