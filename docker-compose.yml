@@ -1,0 +1,43 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: levelup-local-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      ENV: development
+      BYPASS_AUTH: "true"
+      DATABASE_URL: sqlite:///./data/levelup_local.db
+      VAULT_STORAGE_BACKEND: local
+      VAULT_LOCAL_DIR: /app/StudyVault
+      ALLOWED_ORIGINS_RAW: http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173
+    volumes:
+      - ./StudyVault:/app/StudyVault
+      - ./backend/firebase-service-account.json:/app/firebase-service-account.json:ro
+      - levelup_local_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+        VITE_FIREBASE_AUTH_DOMAIN: levelup-d7753.firebaseapp.com
+    container_name: levelup-local-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  levelup_local_data:

@@ -61,3 +61,4 @@ htmlcov/
 
 # Local Vault BlobStore
 .vault_blobs/
+StudyVault/
