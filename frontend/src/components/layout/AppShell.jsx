@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, ListTodo, SunMoon, Compass, Sparkles, User, LogOut, Network, KeyRound, ChevronDown, Layers3, ExternalLink,
+  LayoutDashboard, ListTodo, SunMoon, Compass, Sparkles, User, LogOut, Network, FileText, KeyRound, ChevronDown, Layers3, ExternalLink,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
 import { auth, getEffectiveUser } from '../../firebase'
@@ -14,6 +14,7 @@ const NAV_MAIN = [
   { to: '/planner',   label: 'Planner', icon: Compass },
   { to: '/tasks',     label: 'Tasks',   icon: ListTodo },
   { to: '/graph',     label: 'Graph',   icon: Network },
+  { to: '/notes',     label: 'Notes',   icon: FileText },
 ]
 
 // ─── Mobile Bottom Bar (shown on <768px) ────────────────────────────────────
@@ -22,6 +23,7 @@ const MOBILE_TABS = [
   { to: '/planner',   label: 'Planner', icon: Compass },
   { to: '/tasks',     label: 'Tasks',   icon: ListTodo },
   { to: '/graph',     label: 'Graph',   icon: Network },
+  { to: '/notes',     label: 'Notes',   icon: FileText },
   { to: '/profile',   label: 'Account', icon: User },
 ]
 
@@ -127,6 +129,7 @@ export const AppShell = ({ children, fullBleed = false }) => {
       '/tasks':     'tasks',
       '/skills':    'skills & portfolio',
       '/graph':     'graph',
+      '/notes':     'notes',
       '/portfolio': 'skills & portfolio',
       '/profile':   'account',
     }

@@ -4,7 +4,7 @@ import { AppShell } from '../components/layout/AppShell'
 
 const KnowledgeGraphPanel = lazy(() => import('../components/vault/KnowledgeGraphPanel'))
 
-const KnowledgeGraph = () => {
+const KnowledgeGraph = ({ mode = 'graph' }) => {
   const navigate = useNavigate()
 
   return (
@@ -15,7 +15,11 @@ const KnowledgeGraph = () => {
             <div className="flex-1 m-4 skeleton rounded-2xl" />
           }
         >
-          <KnowledgeGraphPanel onOpenSkill={(skillId) => navigate(`/skills/${skillId}`)} />
+          <KnowledgeGraphPanel
+            mode={mode}
+            onSwitchMode={(target, noteId) => navigate(noteId ? `/${target}?note=${encodeURIComponent(noteId)}` : `/${target}`)}
+            onOpenSkill={(skillId) => navigate(`/skills/${skillId}`)}
+          />
         </Suspense>
       </div>
     </AppShell>

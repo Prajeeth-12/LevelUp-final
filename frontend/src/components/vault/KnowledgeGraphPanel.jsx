@@ -39,7 +39,7 @@ const linkifyWikiLinks = (raw = '') =>
     return `[ [[${clean}]] ](#vault-wiki:${encodeURIComponent(clean)})`
   })
 
-export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
+export const KnowledgeGraphPanel = ({ mode = 'graph', onSwitchMode, onOpenSkill }) => {
   const toast = useToast()
   const { tasks = [], refreshTasks } = useTasks()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -51,7 +51,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const moreRef = useRef(null)
   const lastNoteIdRef = useRef(null)
 
-  const [workspaceTab, setWorkspaceTab] = useState('graph')
+  const workspaceTab = mode
+  const setWorkspaceTab = (target, noteId = null) => onSwitchMode?.(target, noteId)
   const [graphData, setGraphData] = useState({ nodes: [], links: [] })
   const [notes, setNotes] = useState([])
   const [search, setSearch] = useState('')
@@ -120,11 +121,25 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       setDraftContent(detail.content || '')
       setDraftSourceUrl(detail.source_url || '')
       setEditorView('preview')
-      if (switchToNotes) setWorkspaceTab('notes')
+      if (switchToNotes) setWorkspaceTab('notes', detail.id)
     } catch {
       toast?.error?.('Failed to load note')
     }
   }
+
+  useEffect(() => {
+    const noteParam = searchParams.get('note')
+    const folderParam = searchParams.get('folder')
+    const newParam = searchParams.get('new')
+    if (workspaceTab === 'notes' && noteParam && notes.length > 0 && lastNoteIdRef.current !== noteParam) {
+      openNoteById(noteParam, false)
+    } else if (workspaceTab === 'notes' && newParam && activeNote?.id !== null) {
+      startNewNote()
+      setSearchParams((prev) => { const n = new URLSearchParams(prev); n.delete('new'); return n }, { replace: true })
+    } else if (workspaceTab === 'notes' && !activeNote && notes.length > 0 && !folderParam && !newParam) {
+      openNoteById(notes[0].id, false)
+    }
+  }, [workspaceTab, notes.length, searchParams])
 
   const startNewNoteInFolder = (folderPath, topicTitle = '') => {
     if (activeNote?.id) lastNoteIdRef.current = activeNote.id
@@ -567,32 +582,19 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
               {explorerOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
             </button>
           )}
-          <h1 className="hidden lg:block text-sm font-bold tracking-tight text-foreground pr-2 border-r border-border">
-            Knowledge <span className="layrs-editorial text-orange-600 dark:text-orange-400">Graph</span> &amp; Vault
+          <h1 className="text-sm font-bold tracking-tight text-foreground flex items-center gap-2">
+            {workspaceTab === 'notes' ? (
+              <>
+                <FileText className="w-4 h-4 text-indigo-500" />
+                <span>Cloud <span className="layrs-editorial text-orange-600 dark:text-orange-400">Notes</span> ({notes.length})</span>
+              </>
+            ) : (
+              <>
+                <Network className="w-4 h-4 text-orange-500" />
+                <span>Knowledge <span className="layrs-editorial text-orange-600 dark:text-orange-400">Graph</span></span>
+              </>
+            )}
           </h1>
-          <div className="inline-flex p-1 rounded-2xl bg-secondary/90 border border-border gap-1">
-            <button
-              type="button"
-              onClick={() => setWorkspaceTab('graph')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                workspaceTab === 'graph' ? 'bg-card text-foreground shadow-xs border border-border/60' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Network className="w-3.5 h-3.5 text-orange-500" /> Graph
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceTab('notes')
-                if (!activeNote && notes.length > 0) openNoteById(notes[0].id, false)
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                workspaceTab === 'notes' ? 'bg-card text-foreground shadow-xs border border-border/60' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5 text-indigo-500" /> Notes ({notes.length})
-            </button>
-          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -679,8 +681,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           onZoomBy={handleZoomBy}
           onFitGraph={fitGraph}
           onOpenNoteEditor={() => setWorkspaceTab('notes')}
-          onOpenNoteById={(id) => openNoteById(id, true)}
-          onOpenBacklink={(id) => openNoteById(id, true)}
+          onOpenNoteById={(id) => setWorkspaceTab('notes', id)}
+          onOpenBacklink={(id) => setWorkspaceTab('notes', id)}
           onOpenSkill={onOpenSkill}
           onOpenTaskFolder={(node) => {
             const clean = node.vault_folder.replace(/^\/+|\/+$/g, '')

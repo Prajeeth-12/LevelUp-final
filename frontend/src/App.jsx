@@ -85,7 +85,11 @@ function App() {
         />
         <Route
           path="/graph"
-          element={user ? <KnowledgeGraph /> : <Navigate to="/login" />}
+          element={user ? <KnowledgeGraph mode="graph" /> : <Navigate to="/login" />}
+        />
+        <Route
+          path="/notes"
+          element={user ? <KnowledgeGraph mode="notes" /> : <Navigate to="/login" />}
         />
         <Route
           path="/portfolio"

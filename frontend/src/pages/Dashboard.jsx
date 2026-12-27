@@ -229,7 +229,7 @@ const Dashboard = () => {
 
           <button
             type="button"
-            onClick={() => navigate('/graph')}
+            onClick={() => navigate('/notes')}
             className="card-surface p-4 text-left hover:border-orange-500/40 transition-all group"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -372,7 +372,7 @@ const Dashboard = () => {
                 </h2>
                 <button
                   type="button"
-                  onClick={() => navigate('/graph')}
+                  onClick={() => navigate('/notes')}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <span>Open</span>
@@ -390,7 +390,7 @@ const Dashboard = () => {
                     <button
                       key={note.id}
                       type="button"
-                      onClick={() => navigate(`/graph?note=${encodeURIComponent(note.id)}`)}
+                      onClick={() => navigate(`/notes?note=${encodeURIComponent(note.id)}`)}
                       className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/40 hover:bg-secondary border border-border/70 text-left transition-colors"
                     >
                       <span className="text-xs font-semibold text-foreground truncate">{note.title}</span>
