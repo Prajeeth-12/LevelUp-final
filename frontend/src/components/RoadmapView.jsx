@@ -128,7 +128,7 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
                       {isCompleted ? <CheckCircle2 className="w-3 h-3 sm:w-4 sm:h-4" /> : index + 1}
                     </button>
 
-                    <div className={`flex-1 p-3 sm:p-4 rounded-xl border ${isCompleted
+                    <div className={`flex-1 min-w-0 p-3 sm:p-4 rounded-xl border ${isCompleted
                       ? 'bg-emerald-50/50 dark:bg-emerald-500/5 border-emerald-200 dark:border-emerald-900/30'
                       : 'bg-gray-50 dark:bg-accent/50 border-gray-200 dark:border-border'
                       }`}>
