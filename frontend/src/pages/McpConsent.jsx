@@ -1,12 +1,27 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth'
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithRedirect,
+  getRedirectResult,
+} from 'firebase/auth'
 import { CheckCircle2, ShieldCheck } from 'lucide-react'
 import { auth, DEV_BYPASS_USER, getEffectiveIdToken, isAuthBypassed } from '../firebase'
 import { getApiBaseUrl } from '../services/httpClient'
 
+const OAUTH_STORAGE_KEY = 'levelup_mcp_oauth_params'
+
 export default function McpConsent() {
   const [params] = useSearchParams()
+  const stored = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(OAUTH_STORAGE_KEY) || 'null') || {}
+    } catch {
+      return {}
+    }
+  })()
   const [user, setUser] = useState(isAuthBypassed ? DEV_BYPASS_USER : auth.currentUser)
   const [checking, setChecking] = useState(!isAuthBypassed)
   const [email, setEmail] = useState('')
@@ -14,18 +29,46 @@ export default function McpConsent() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const clientId = params.get('client_id') || ''
-  const redirectUri = params.get('redirect_uri') || ''
-  const codeChallenge = params.get('code_challenge') || ''
-  const state = params.get('state') || ''
-  const scope = params.get('scope') || 'mcp:tools'
+  const clientId = params.get('client_id') || stored.client_id || ''
+  const redirectUri = params.get('redirect_uri') || stored.redirect_uri || ''
+  const codeChallenge = params.get('code_challenge') || stored.code_challenge || ''
+  const state = params.get('state') || stored.state || ''
+  const scope = params.get('scope') || stored.scope || 'mcp:tools'
+
+  useEffect(() => {
+    if (clientId && redirectUri && codeChallenge) {
+      try {
+        sessionStorage.setItem(
+          OAUTH_STORAGE_KEY,
+          JSON.stringify({
+            client_id: clientId,
+            redirect_uri: redirectUri,
+            code_challenge: codeChallenge,
+            state,
+            scope,
+          })
+        )
+      } catch {}
+    }
+  }, [clientId, redirectUri, codeChallenge, state, scope])
 
   useEffect(() => {
     if (isAuthBypassed) return
-    return onAuthStateChanged(auth, (u) => {
+    let active = true
+    getRedirectResult(auth).catch((err) => {
+      if (active && err?.message) {
+        setError(err.message)
+      }
+    })
+    const unsub = onAuthStateChanged(auth, (u) => {
+      if (!active) return
       setUser(u)
       setChecking(false)
     })
+    return () => {
+      active = false
+      unsub()
+    }
   }, [])
 
   const handleEmailLogin = async (e) => {
@@ -45,16 +88,9 @@ export default function McpConsent() {
     setError('')
     setBusy(true)
     try {
-      await signInWithPopup(auth, new GoogleAuthProvider())
+      await signInWithRedirect(auth, new GoogleAuthProvider())
     } catch (err) {
-      if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/popup-blocked') {
-        setError(
-          'Google popup was closed or blocked inside this OAuth window. Sign in with Email/Password below, or click "Open Login Tab" and then "Refresh Session".'
-        )
-      } else {
-        setError(err?.message || 'Google sign-in failed')
-      }
-    } finally {
+      setError(err?.message || 'Google sign-in failed')
       setBusy(false)
     }
   }
@@ -126,24 +162,8 @@ export default function McpConsent() {
               disabled={busy}
               className="w-full h-10 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-xs font-semibold text-foreground transition-colors"
             >
-              Continue with Google
+              {busy ? 'Redirecting to Google...' : 'Continue with Google'}
             </button>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => window.open('/login', '_blank', 'noopener,noreferrer')}
-                className="h-9 rounded-xl border border-border bg-background hover:bg-secondary text-[11px] font-medium text-foreground transition-colors"
-              >
-                Open Login Tab
-              </button>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="h-9 rounded-xl border border-border bg-background hover:bg-secondary text-[11px] font-medium text-foreground transition-colors"
-              >
-                Refresh Session
-              </button>
-            </div>
             <div className="relative flex py-1 items-center">
               <div className="flex-grow border-t border-border" />
               <span className="mx-3 text-[10px] uppercase text-muted-foreground">or email</span>

@@ -1,6 +1,13 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Eye, EyeOff, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react'
-import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, sendPasswordResetEmail } from 'firebase/auth'
+import {
+  signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  sendPasswordResetEmail,
+} from 'firebase/auth'
 import { auth } from '../../firebase'
 import { useNavigate } from 'react-router-dom'
 
@@ -24,6 +31,16 @@ export const SignIn = () => {
   const [resetMode, setResetMode] = useState(false)
   const navigate = useNavigate()
 
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) navigate('/dashboard')
+      })
+      .catch((err) => {
+        if (err?.message) setError(err.message)
+      })
+  }, [navigate])
+
   const handleSignIn = async (e) => {
     e.preventDefault()
     setError('')
@@ -45,10 +62,15 @@ export const SignIn = () => {
   const handleGoogleSignIn = async () => {
     setError('')
     setLoading(true)
+    const provider = new GoogleAuthProvider()
     try {
-      await signInWithPopup(auth, new GoogleAuthProvider())
+      await signInWithPopup(auth, provider)
       navigate('/dashboard')
     } catch (err) {
+      if (err?.code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, provider)
+        return
+      }
       setError(err.message || 'Failed to sign in with Google.')
     } finally {
       setLoading(false)
