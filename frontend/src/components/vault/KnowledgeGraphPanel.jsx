@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Brain, CheckCircle2, FileText, Loader2, MoreVertical, Network, Plus, X } from 'lucide-react'
+import { Brain, CheckCircle2, FileText, Loader2, MoreVertical, Network, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus, X } from 'lucide-react'
 import { v1Api } from '../../services/v1Api'
 import { resolveAssetUrl } from '../../services/httpClient'
 import { useToast } from '../../contexts/ToastContext'
@@ -64,6 +64,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const [draftSourceUrl, setDraftSourceUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [explorerOpen, setExplorerOpen] = useState(true)
+  const [contextOpen, setContextOpen] = useState(true)
   const [dims, setDims] = useState({ width: 900, height: 540 })
   const [graphSearch, setGraphSearch] = useState('')
   const [visibleTypes, setVisibleTypes] = useState({
@@ -554,6 +556,17 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     <div className="flex-1 min-h-0 flex flex-col w-full">
       <div className="relative z-30 shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b border-border bg-card/60 backdrop-blur-sm">
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          {workspaceTab === 'notes' && (
+            <button
+              type="button"
+              onClick={() => setExplorerOpen((v) => !v)}
+              className="p-1.5 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
+              title={explorerOpen ? 'Hide folders sidebar' : 'Show folders sidebar'}
+              aria-label={explorerOpen ? 'Hide folders sidebar' : 'Show folders sidebar'}
+            >
+              {explorerOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            </button>
+          )}
           <h1 className="hidden lg:block text-sm font-bold tracking-tight text-foreground pr-2 border-r border-border">
             Knowledge <span className="layrs-editorial text-orange-600 dark:text-orange-400">Graph</span> &amp; Vault
           </h1>
@@ -620,6 +633,18 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
               </div>
             )}
           </div>
+
+          {workspaceTab === 'notes' && (
+            <button
+              type="button"
+              onClick={() => setContextOpen((v) => !v)}
+              className="hidden lg:inline-flex p-2 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
+              title={contextOpen ? 'Hide graph & outline panel' : 'Show graph & outline panel'}
+              aria-label={contextOpen ? 'Hide graph & outline panel' : 'Show graph & outline panel'}
+            >
+              {contextOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+            </button>
+          )}
         </div>
       </div>
 
@@ -696,6 +721,10 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           onExtractTasks={handleExtractTasks}
           onQuizNote={handleQuizActiveNote}
           onOpenFullGraph={() => setWorkspaceTab('graph')}
+          explorerOpen={explorerOpen}
+          onExplorerOpenChange={setExplorerOpen}
+          contextOpen={contextOpen}
+          onContextOpenChange={setContextOpen}
         />
       )}
 
