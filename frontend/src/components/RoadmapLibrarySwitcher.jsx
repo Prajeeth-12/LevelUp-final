@@ -18,48 +18,46 @@ export const RoadmapLibrarySwitcher = ({
   const activeRm = roadmaps.find((r) => r.id === activeRoadmapId || r.is_active) || roadmaps[0]
 
   return (
-    <div className="bg-card rounded-2xl border border-border px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+    <div className="bg-card rounded-2xl border border-border px-4 py-3 shadow-2xs flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <div className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
           <Compass className="w-4 h-4" />
         </div>
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="text-xs font-bold text-muted-foreground shrink-0 hidden sm:inline">
-            Roadmap ({roadmaps.length}):
-          </span>
-          <select
-            aria-label="Select active learning roadmap"
-            value={activeRm?.id || ''}
-            disabled={loading}
-            onChange={(e) => {
-              if (e.target.value && e.target.value !== activeRm?.id) {
-                onSwitchRoadmap(e.target.value)
-              }
-            }}
-            className="h-9 px-3 rounded-xl bg-secondary/60 border border-border text-xs font-bold text-foreground max-w-xs sm:max-w-md outline-none cursor-pointer truncate"
-          >
-            {roadmaps.map((rm) => {
-              const title = rm.title || rm.career_decision?.career || 'Learning Roadmap'
-              const phases = rm.learning_roadmap?.roadmap?.length || 0
-              return (
-                <option key={rm.id} value={rm.id}>
-                  {title} ({phases} phases)
-                </option>
-              )
-            })}
-          </select>
+        <span className="text-xs font-bold text-muted-foreground shrink-0 hidden md:inline">
+          Roadmap ({roadmaps.length}):
+        </span>
+        <select
+          aria-label="Select active learning roadmap"
+          value={activeRm?.id || ''}
+          disabled={loading}
+          onChange={(e) => {
+            if (e.target.value && e.target.value !== activeRm?.id) {
+              onSwitchRoadmap(e.target.value)
+            }
+          }}
+          className="flex-1 min-w-0 w-full h-9 px-3 rounded-xl bg-secondary/60 border border-border text-xs font-bold text-foreground outline-none cursor-pointer truncate"
+        >
+          {roadmaps.map((rm) => {
+            const title = rm.title || rm.career_decision?.career || 'Learning Roadmap'
+            const phases = rm.learning_roadmap?.roadmap?.length || 0
+            return (
+              <option key={rm.id} value={rm.id}>
+                {title} ({phases} phases)
+              </option>
+            )
+          })}
+        </select>
 
-          {roadmaps.length > 1 && activeRm?.id && (
-            <button
-              type="button"
-              onClick={() => onDeleteRoadmap?.(activeRm.id)}
-              title="Delete active roadmap"
-              className="p-2 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {roadmaps.length > 1 && activeRm?.id && (
+          <button
+            type="button"
+            onClick={() => onDeleteRoadmap?.(activeRm.id)}
+            title="Delete active roadmap"
+            className="p-2 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       <div className="relative shrink-0">

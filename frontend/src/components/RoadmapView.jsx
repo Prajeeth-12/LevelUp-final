@@ -16,6 +16,8 @@ const RESOURCE_META = {
 
 const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
   const [updating, setUpdating] = useState(false)
+  const [expandedPhases, setExpandedPhases] = useState({ 0: true })
+  const togglePhaseOpen = (idx) => setExpandedPhases((prev) => ({ ...prev, [idx]: !prev[idx] }))
   const [expandedMilestones, setExpandedMilestones] = useState({})
   const toast = useToast()
 
@@ -101,6 +103,7 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
               {roadmap.learning_roadmap.roadmap.map((phase, index) => {
                 const isCompleted = phase.status === 'completed';
                 const isLast = index === roadmap.learning_roadmap.roadmap.length - 1;
+                const isOpen = !!expandedPhases[index];
 
                 return (
                   <motion.div
@@ -129,42 +132,43 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
                       ? 'bg-emerald-50/50 dark:bg-emerald-500/5 border-emerald-200 dark:border-emerald-900/30'
                       : 'bg-gray-50 dark:bg-accent/50 border-gray-200 dark:border-border'
                       }`}>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className={`text-sm sm:text-base font-semibold ${isCompleted ? 'text-emerald-800 dark:text-emerald-400' : 'text-gray-900 dark:text-foreground'}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => togglePhaseOpen(index)}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                        >
+                          {isOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />}
+                          <h4 className={`text-sm font-semibold truncate ${isCompleted ? 'text-emerald-800 dark:text-emerald-400' : 'text-gray-900 dark:text-foreground'}`}>
                             {phase.phase}
                           </h4>
-                          {isCompleted && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-200 dark:bg-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold uppercase">
-                              Done
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col items-end gap-1">
-                          <button
-                            onClick={() => handlePhaseToggle(index, phase.status)}
-                            disabled={updating}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition-colors ${
-                              isCompleted
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white border border-emerald-500/20'
-                            }`}
-                          >
-                            {isCompleted ? (
-                              <CheckSquare className="w-3.5 h-3.5" />
-                            ) : (
-                              <Square className="w-3.5 h-3.5" />
-                            )}
-                            <span>{isCompleted ? 'Completed' : 'Mark Done'}</span>
-                          </button>
                           {phase.duration && (
-                            <span className="text-[10px] sm:text-xs text-gray-400 dark:text-gray-500">
-                              {phase.duration}
+                            <span className="text-[11px] text-muted-foreground shrink-0 hidden sm:inline">
+                              · {phase.duration}
                             </span>
                           )}
-                        </div>
+                        </button>
+
+                        <button
+                          onClick={() => handlePhaseToggle(index, phase.status)}
+                          disabled={updating}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase whitespace-nowrap shrink-0 transition-colors ${
+                            isCompleted
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white border border-emerald-500/20'
+                          }`}
+                        >
+                          {isCompleted ? (
+                            <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Square className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>{isCompleted ? 'Completed' : 'Mark Done'}</span>
+                        </button>
                       </div>
+
+                      {isOpen && (
+                        <div className="mt-3 pt-2.5 border-t border-border/50">
 
                       {phase.focus_skills && phase.focus_skills.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mb-3">
@@ -270,6 +274,8 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
                               </motion.div>
                             )}
                           </AnimatePresence>
+                        </div>
+                      )}
                         </div>
                       )}
                     </div>
