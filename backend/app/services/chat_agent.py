@@ -7,6 +7,7 @@ import time
 from typing import Any, Dict, List, Optional
 import urllib.request
 from app.services.llm_client import get_client, parse_llm_json
+from app.modules.vault.rag import hybrid_search
 from app.services.ai_guardrails import (
     CHAT_SYSTEM_PROMPT,
     ONBOARDING_SYSTEM_PROMPT,
@@ -216,7 +217,7 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "search_vault_notes",
-            "description": "Search Vault notes by keyword or #tag (read-only)",
+            "description": "Search the user's Vault notes (read-only). Hybrid: keywords + meaning + #tags. Pass a natural question as query, or a tag to filter. Returns notes with matching passages.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -351,20 +352,20 @@ def _execute_read_tool(
         query = (args.get("query") or "").strip()
         tag = (args.get("tag") or "").strip()
         try:
-            matches = uow.vault.search(user_id, query, tag=tag or None, limit=5) if (query or tag) else uow.vault.list_by_user(user_id)[:5]
-            return {
-                "count": len(matches),
-                "notes": [
-                    {
-                        "id": n.id,
-                        "title": n.title,
-                        "file_path": n.file_path,
-                        "tags": json.loads(n.tags_json or "[]") if hasattr(n, "tags_json") else [],
-                        "excerpt": (n.content_excerpt or "")[:400],
-                    }
-                    for n in matches
-                ],
-            }
+            matches = (
+                hybrid_search(uow.session, user_id, query, tag=tag or None, limit=5)
+                if (query or tag)
+                else None
+            )
+            if matches is None:
+                return {
+                    "count": 5,
+                    "notes": [
+                        {"id": n.id, "title": n.title, "file_path": n.file_path, "tags": list(n.tags_json or []), "excerpt": (n.content_excerpt or "")[:400]}
+                        for n in uow.vault.list_by_user(user_id)[:5]
+                    ],
+                }
+            return {"count": len(matches), "notes": matches}
         except Exception as exc:
             return {"error": f"Failed to search notes: {exc}"}
     query = (args.get("file_path_or_title") or "").strip()

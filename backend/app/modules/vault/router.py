@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import re
@@ -15,6 +16,7 @@ from app.domain.enums import PriorityLevel
 from app.domain.markdown_parser import normalize_source_url
 from app.domain.models import Task, VaultNote
 from app.modules.graph.builder import GraphBuilder
+from app.modules.vault.rag import hybrid_search, reindex_note
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
 from app.services.llm_client import ask_ai
 
@@ -78,6 +80,36 @@ async def search_vault_notes(
     uow: UnitOfWork = Depends(get_uow),
 ):
     return [_serialize_note_summary(n) for n in uow.vault.search(user.uid, q, tag=tag)]
+
+
+@router.get("/semantic-search")
+async def semantic_search_vault(
+    q: str = Query(..., min_length=1, max_length=300),
+    tag: Optional[str] = Query(default=None),
+    limit: int = Query(default=5, ge=1, le=20),
+    user: AuthUser = Depends(get_current_user),
+    uow: UnitOfWork = Depends(get_uow),
+):
+    """Hybrid RAG retrieval (BM25 + embeddings + title/tag scorer) with matching passages."""
+    return await asyncio.to_thread(hybrid_search, uow.session, user.uid, q, tag=tag or None, limit=limit)
+
+
+@router.post("/reindex")
+async def reindex_vault(
+    user: AuthUser = Depends(get_current_user),
+    uow: UnitOfWork = Depends(get_uow),
+    store: BlobStore = Depends(get_blob_store),
+):
+    """Rebuild chunks + embeddings for every note (backfill after enabling RAG or changing the model)."""
+    indexed = chunks = 0
+    for note in uow.vault.list_by_user(user.uid):
+        data = store.get_object(note.s3_key)
+        if data is None:
+            continue
+        chunks += await asyncio.to_thread(reindex_note, uow.session, note, data.decode("utf-8", errors="replace"))
+        indexed += 1
+    await uow.commit()
+    return {"notes_indexed": indexed, "chunks": chunks}
 
 
 @router.get("/export")

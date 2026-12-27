@@ -305,6 +305,29 @@ class VaultNote(Base):
         back_populates="source_note",
         cascade="all, delete-orphan",
     )
+    chunks: Mapped[list["NoteChunk"]] = relationship(
+        back_populates="note",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class NoteChunk(Base):
+    """Retrieval unit for RAG: one heading-aware slice of a note + its embedding."""
+
+    __tablename__ = "note_chunks"
+    __table_args__ = (Index("ix_note_chunks_user", "user_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    note_id: Mapped[str] = mapped_column(String(64), ForeignKey("vault_notes.id", ondelete="CASCADE"), nullable=False)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    heading: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[Optional[list[float]]] = mapped_column(JSON, nullable=True)
+    embed_model: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+
+    note: Mapped["VaultNote"] = relationship(back_populates="chunks")
 
 
 class NoteLink(Base):

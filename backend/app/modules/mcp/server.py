@@ -1,3 +1,4 @@
+import asyncio
 import contextvars
 import json
 import os
@@ -20,6 +21,7 @@ from app.domain.rules import slugify
 from app.modules.graph.builder import GraphBuilder
 from app.modules.mcp.router import hash_mcp_token
 from app.modules.tasks.router import apply_task_status
+from app.modules.vault.rag import hybrid_search
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
 
 _mcp_user_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("mcp_user_id", default=None)
@@ -160,17 +162,15 @@ async def levelup_list_notes(params: ListNotesInput) -> str:
     annotations={"title": "Search Vault Notes", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
 )
 async def levelup_search_notes(params: SearchNotesInput) -> str:
-    """Search Cloud Vault notes using tokenized keywords, title/link relevance, and optional #tag filtering."""
+    """Hybrid search (keywords + meaning + #tags) over Cloud Vault notes. Returns notes with the best matching passages.
+
+    Use a #tag or the tag argument to restrict to notes with that tag; otherwise just pass a natural-language question."""
     uid = _active_user_id()
     async with UnitOfWork(db_core.SessionLocal) as uow:
-        matches = uow.vault.search(uid, params.query, limit=params.limit, tag=params.tag or None)
-        return json.dumps({
-            "query": params.query,
-            "matches": [
-                {"id": n.id, "title": n.title, "file_path": n.file_path, "source_url": n.source_url, "tags": n.tags_json or [], "excerpt": n.content_excerpt}
-                for n in matches
-            ],
-        }, indent=2)
+        matches = await asyncio.to_thread(
+            hybrid_search, uow.session, uid, params.query, tag=params.tag or None, limit=params.limit
+        )
+        return json.dumps({"query": params.query, "matches": matches}, indent=2)
 
 
 @mcp_server.tool(

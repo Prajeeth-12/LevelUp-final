@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from dataclasses import dataclass
 from typing import Iterable, List, Optional
 
@@ -6,6 +8,9 @@ from app.core.database import UnitOfWork
 from app.domain.markdown_parser import ParsedMarkdown, parse_markdown
 from app.domain.models import ActivityLog, NoteLink, VaultNote
 from app.domain.rules import slugify
+from app.modules.vault.rag import reindex_note
+
+logger = logging.getLogger("levelup.vault")
 
 
 @dataclass(frozen=True)
@@ -120,6 +125,10 @@ class SyncVaultUseCase:
                 added += 1
 
             pending_links.append((note_obj, parsed.wikilinks))
+            try:
+                await asyncio.to_thread(reindex_note, self.uow.session, note_obj, raw_content)
+            except Exception:  # indexing must never break saving a note
+                logger.exception("RAG reindex failed for %s", parsed.file_path)
 
         if prune:
             for path, old_note in existing_notes.items():
