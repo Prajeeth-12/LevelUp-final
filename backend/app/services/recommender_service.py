@@ -116,7 +116,8 @@ def _build_fallback_recommendation(goal: str, profile: Dict[str, Any]) -> Dict[s
 
 SYSTEM_ROADMAP_PROMPT = """
 You are an expert AI Learning Path Architect.
-Given a learner goal and profile (current skills, experience level, weekly hours, learning style, target career), generate a high-impact modular 4-phase learning roadmap.
+FIRST inspect what the learner ALREADY knows from `profile.current_skills`, `profile.vault_tags` (tags from their Cloud Vault study notes), and `profile.vault_note_titles`.
+Compare those known skills & notes against `learner_goal`, put verified known skills/tags in `explainability.strengths_leveraged`, put the missing skill gaps in `explainability.top_skill_gaps_addressed`, and design a 4-phase roadmap focused specifically on closing those gaps without repeating basics they already studied.
 Return ONLY valid JSON matching this schema:
 {
   "id": "plan-uuid",
@@ -180,6 +181,8 @@ async def generate_conversational_learning_plan(goal: str, profile: Dict[str, An
         "learner_goal": goal,
         "profile": {
             "current_skills": profile.get("current_skills") or profile.get("skills") or [],
+            "vault_tags": profile.get("vault_tags") or [],
+            "vault_note_titles": profile.get("vault_note_titles") or [],
             "experience_level": profile.get("experience_level") or profile.get("experience") or "Beginner",
             "weekly_hours": profile.get("weekly_hours") or profile.get("hoursPerWeek") or 10,
             "learning_style": profile.get("learning_style") or "Hands-on projects",

@@ -43,7 +43,8 @@ export const LearningRecommender = ({ embedded = false }) => {
   const { createCategory, createSkill, refreshSkills } = useSkills()
   const { createTask, refreshTasks } = useTasks()
   const { refreshRoadmap } = useRoadmap()
-  const { showToast } = useToast()
+  const toast = useToast()
+  const showToast = (msg, type = 'success') => (toast?.[type] || toast?.success)?.(msg)
 
   const [goal, setGoal] = useState('')
   const [loading, setLoading] = useState(false)
@@ -144,16 +145,18 @@ export const LearningRecommender = ({ embedded = false }) => {
     if (!plan || adopting) return
     setAdopting(true)
     try {
-      await adoptRecommendedRoadmap(plan)
+      const adoptRes = await adoptRecommendedRoadmap(plan)
+      if (adoptRes?.status === 'error') {
+        throw new Error(adoptRes.message || 'Failed to adopt roadmap')
+      }
 
       const categoryName = plan.target_career || 'AI Learning Path'
       try {
         const catRes = await createCategory({
           name: categoryName,
-          title: categoryName,
           description: plan.summary,
         })
-        const catId = catRes?.id || categoryName
+        const catId = catRes?.id
 
         const allSkills = []
         plan.phases?.forEach((ph) => {
@@ -167,14 +170,12 @@ export const LearningRecommender = ({ embedded = false }) => {
         for (const skillName of allSkills.slice(0, 5)) {
           await createSkill({
             name: skillName,
-            title: skillName,
-            categoryId: catId,
-            category: catId,
+            ...(catId ? { categoryId: catId } : { category: categoryName }),
             priority: 'HIGH',
             progress: 10,
             subskills: [
-              { id: '1', title: `${skillName} foundations & syntax`, done: false },
-              { id: '2', title: `${skillName} checkpoint project`, done: false },
+              { title: `${skillName} foundations & syntax`, done: false },
+              { title: `${skillName} checkpoint project`, done: false },
             ],
           })
         }
@@ -203,11 +204,10 @@ export const LearningRecommender = ({ embedded = false }) => {
         console.warn('Context refresh error:', err)
       }
 
-      showToast('Adopted! Roadmaps, Skills & Tasks created in your workspace.', 'success')
+      showToast('Adopted! Roadmap, Skills & Tasks created in your workspace.', 'success')
       navigate('/dashboard')
     } catch (e) {
-      showToast('Adopted to active session.', 'success')
-      navigate('/dashboard')
+      showToast(e?.message || 'Could not adopt roadmap. Please try again.', 'error')
     } finally {
       setAdopting(false)
     }
@@ -450,6 +450,30 @@ export const LearningRecommender = ({ embedded = false }) => {
                     </button>
                   </div>
                   <p className="text-muted-foreground leading-relaxed">{plan.explainability.why_this_path}</p>
+                  {(plan.explainability.strengths_leveraged?.length > 0 || plan.explainability.top_skill_gaps_addressed?.length > 0) && (
+                    <div className="pt-2 border-t border-orange-500/15 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {plan.explainability.strengths_leveraged?.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mr-1">Already Known:</span>
+                          {plan.explainability.strengths_leveraged.map((s, i) => (
+                            <span key={i} className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[11px] font-semibold">
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {plan.explainability.top_skill_gaps_addressed?.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10px] font-bold uppercase text-orange-600 dark:text-orange-400 mr-1">Gaps Targeted:</span>
+                          {plan.explainability.top_skill_gaps_addressed.map((g, i) => (
+                            <span key={i} className="px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/20 text-[11px] font-semibold">
+                              {g}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

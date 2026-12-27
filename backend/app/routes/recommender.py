@@ -75,8 +75,23 @@ class AdoptRoadmapRequest(BaseModel):
 async def route_conversational_plan(
     body: ConversationalPlanRequest,
     user_id: Optional[str] = Depends(get_optional_firebase_token),
+    uow: UnitOfWork = Depends(get_uow),
 ):
-    result = await generate_conversational_learning_plan(body.goal, body.profile)
+    merged_profile = dict(body.profile or {})
+    if user_id:
+        prof = uow.users.get_profile(user_id)
+        tracked = [us.skill.name for us in uow.skills.list_with_details(user_id) if us.skill]
+        notes = uow.vault.list_by_user(user_id)
+        vault_tags = sorted({str(t).strip().lstrip("#") for n in notes for t in (n.tags_json or []) if str(t).strip()})
+        vault_titles = [n.title for n in notes[:20] if n.title]
+        prof_skills = list(prof.skills_json or []) if prof else []
+        req_skills = merged_profile.get("current_skills") or merged_profile.get("skills") or []
+        merged_profile["current_skills"] = list(dict.fromkeys([*req_skills, *prof_skills, *tracked]))
+        merged_profile["vault_tags"] = vault_tags
+        merged_profile["vault_note_titles"] = vault_titles
+        if prof and not merged_profile.get("weekly_hours"):
+            merged_profile["weekly_hours"] = prof.hours_per_week
+    result = await generate_conversational_learning_plan(body.goal, merged_profile)
     return {"status": "success", "plan": result, "user_id": user_id}
 
 
