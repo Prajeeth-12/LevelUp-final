@@ -111,6 +111,7 @@ app.include_router(v1_mcp_router)
 app.include_router(v1_mcp_oauth_router)
 app.include_router(gap_analyzer_router)
 app.include_router(ai_router)
+app.include_router(ai_router, prefix="/api")
 app.include_router(recommender_router)
 
 @app.get("/")
@@ -119,6 +120,7 @@ def root():
 
 
 @app.get("/health")
+@app.get("/api/health")
 def health():
     return {"status": "healthy"}
 

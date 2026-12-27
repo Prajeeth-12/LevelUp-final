@@ -21,13 +21,16 @@ router = APIRouter(tags=["Custom MCP OAuth"])
 
 def resolve_public_origin(request: Request) -> str:
     """Resolve external https:// origin cleanly behind AWS CloudFront / App Runner / tunnels."""
+    x_fwd_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+    if settings.PUBLIC_BASE_URL and not x_fwd_host:
+        return settings.PUBLIC_BASE_URL.rstrip("/")
     proto = (
         request.headers.get("x-forwarded-proto")
         or request.headers.get("cloudfront-forwarded-proto")
         or request.url.scheme
         or "http"
     ).split(",")[0].strip()
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
+    host = (x_fwd_host or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
     return f"{proto}://{host}".rstrip("/")
 
 
@@ -120,6 +123,11 @@ async def authorize_page(
 
     client_label = html.escape(client.client_name if client else client_id)
     is_dev = settings.is_auth_bypassed
+    browser_redirect = (
+        ""
+        if is_dev
+        else '<script>if(typeof window!=="undefined"){window.location.replace("/oauth-consent"+window.location.search);}</script>'
+    )
     token_field = "" if is_dev else (
         '<label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px">Firebase ID Token (from your signed-in LevelUP account)</label>'
         '<input name="id_token" type="password" required placeholder="Paste Firebase Bearer token" '
@@ -135,6 +143,7 @@ async def authorize_page(
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Authorize {client_label} — LevelUP MCP</title></head>
 <body style="font-family:system-ui,-apple-system,sans-serif;background:#faf7f2;color:#18181b;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px">
+  {browser_redirect}
   <form method="post" action="/mcp/oauth/authorize/approve" style="background:#fff;border:1px solid #e4e4e7;border-radius:20px;padding:28px;max-width:420px;width:100%;box-shadow:0 12px 30px rgba(0,0,0,.06)">
     <div style="font-size:11px;font-weight:700;letter-spacing:.16em;color:#ea580c;text-transform:uppercase">LevelUP Cloud Vault</div>
     <h1 style="font-size:20px;margin:8px 0 6px">Connect {client_label}</h1>
@@ -206,6 +215,14 @@ async def exchange_oauth_token(request: Request, uow: UnitOfWork = Depends(get_u
 
     code_str = str(data.get("code") or "").strip()
     client_id = str(data.get("client_id") or "").strip()
+    if not client_id:
+        auth_hdr = request.headers.get("authorization") or ""
+        if auth_hdr.lower().startswith("basic "):
+            try:
+                decoded = base64.b64decode(auth_hdr.split(" ", 1)[1].strip()).decode("utf-8")
+                client_id = decoded.split(":", 1)[0].strip()
+            except Exception:
+                pass
     redirect_uri = str(data.get("redirect_uri") or "").strip()
     code_verifier = str(data.get("code_verifier") or "").strip()
 
@@ -241,6 +258,7 @@ async def exchange_oauth_token(request: Request, uow: UnitOfWork = Depends(get_u
         {
             "access_token": raw_token,
             "token_type": "Bearer",
+            "scope": code_row.scope or "mcp:tools",
             "expires_in": 2592000,
             "scope": code_row.scope or "mcp:tools",
         },

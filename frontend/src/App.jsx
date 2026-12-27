@@ -14,6 +14,7 @@ const Tasks = lazy(() => import('./pages/Tasks'))
 const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio'))
 const Planner = lazy(() => import('./pages/Planner'))
 const KnowledgeGraph = lazy(() => import('./pages/KnowledgeGraph'))
+const McpConsent = lazy(() => import('./pages/McpConsent'))
 
 function App() {
   const [user, setUser] = useState(null)
@@ -129,6 +130,10 @@ function App() {
         <Route
           path="/u/:username"
           element={<PublicPortfolio />}
+        />
+        <Route
+          path="/oauth-consent"
+          element={<McpConsent />}
         />
         <Route
           path="/"

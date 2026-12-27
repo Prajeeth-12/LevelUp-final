@@ -353,14 +353,19 @@ def create_mcp_asgi_app():
         headers = {k.decode("latin1").lower(): v.decode("latin1") for k, v in scope.get("headers", [])}
         uid = await _resolve_bearer_user_id(headers.get("authorization"))
         if not uid:
-            proto = (
-                headers.get("x-forwarded-proto")
-                or headers.get("cloudfront-forwarded-proto")
-                or scope.get("scheme")
-                or "http"
-            ).split(",")[0].strip()
-            host = (headers.get("x-forwarded-host") or headers.get("host") or "127.0.0.1:8000").split(",")[0].strip()
-            meta_url = f"{proto}://{host}/.well-known/oauth-protected-resource"
+            x_fwd_host = headers.get("x-forwarded-host", "").split(",")[0].strip()
+            if settings.PUBLIC_BASE_URL and not x_fwd_host:
+                base_url = settings.PUBLIC_BASE_URL.rstrip("/")
+            else:
+                proto = (
+                    headers.get("x-forwarded-proto")
+                    or headers.get("cloudfront-forwarded-proto")
+                    or scope.get("scheme")
+                    or "http"
+                ).split(",")[0].strip()
+                host = (x_fwd_host or headers.get("host") or "127.0.0.1:8000").split(",")[0].strip()
+                base_url = f"{proto}://{host}".rstrip("/")
+            meta_url = f"{base_url}/.well-known/oauth-protected-resource"
             resp = JSONResponse(
                 {"detail": "Valid MCP Bearer token required"},
                 status_code=401,

@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "LevelUP"
     ENV: str = "development"
+    PUBLIC_BASE_URL: str = ""
     DATABASE_URL: str = "sqlite:///./levelup.db"
     BYPASS_AUTH: bool = False
     DEV_BYPASS_UID: str = "dev-bypass-user"

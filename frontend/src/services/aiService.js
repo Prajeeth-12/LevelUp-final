@@ -13,18 +13,18 @@ const post = async (path, payload) => {
   return data
 }
 
-export const generateSubskills = (payload) => post('/ai/generate-subskills', payload)
-export const timeEstimate = (payload) => post('/ai/time-estimate', payload)
-export const runOnboarding = (payload) => post('/ai/onboard', payload)
-export const sendChatMessage = (payload) => post('/ai/chat', payload)
-export const autoOrganizeTasks = (payload) => post('/ai/auto-organize-tasks', payload)
+export const generateSubskills = (payload) => post('/api/ai/generate-subskills', payload)
+export const timeEstimate = (payload) => post('/api/ai/time-estimate', payload)
+export const runOnboarding = (payload) => post('/api/ai/onboard', payload)
+export const sendChatMessage = (payload) => post('/api/ai/chat', payload)
+export const autoOrganizeTasks = (payload) => post('/api/ai/auto-organize-tasks', payload)
 
 export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, onError }) => {
   const baseUrl = getApiBaseUrl()
   const headers = { 'Content-Type': 'application/json', ...(await getAuthHeaders()) }
 
   try {
-    const res = await fetch(`${baseUrl}/ai/chat/stream`, {
+    const res = await fetch(`${baseUrl}/api/ai/chat/stream`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
