@@ -259,24 +259,6 @@ export const AppShell = ({ children, fullBleed = false }) => {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => navigate('/portfolio?tab=skills')}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
-                  >
-                    <Layers3 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>Skills &amp; Goals</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => navigate(`/u/${encodeURIComponent(currentUser?.uid || 'dev-bypass-user')}`)}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Public Portfolio</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
                     onClick={() => navigate('/profile?tab=account')}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
                   >
