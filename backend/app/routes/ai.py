@@ -5,8 +5,10 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import select
 from app.adapters.storage.blob_store import BlobStore, get_blob_store
 from app.core.database import UnitOfWork, get_uow
+from app.domain.models import GapAnalysis
 
 from app.services.ai_service import (
     generate_subskills,
@@ -57,6 +59,7 @@ def _enrich_chat_context(
     user_id: Optional[str],
     messages: List[Dict[str, Any]],
     raw_context: Optional[Dict[str, Any]],
+    store: Optional[BlobStore] = None,
 ) -> Dict[str, Any]:
     """Ground chat context with relevant Cloud Vault notes when page context is shared."""
     ctx = dict(raw_context or {})
@@ -97,33 +100,87 @@ def _enrich_chat_context(
             except Exception:
                 pass
 
-    if user_id and not ctx.get('vaultNotes'):
+        if not ctx.get('activeRoadmap'):
+            try:
+                rm = uow.roadmaps.get_active(user_id)
+                if rm:
+                    phases = sorted(rm.phases or [], key=lambda p: p.phase_index)
+                    ctx['activeRoadmap'] = {
+                        'id': rm.id,
+                        'title': rm.title,
+                        'phases': [
+                            {'index': p.phase_index, 'title': p.title, 'status': p.status.value if hasattr(p.status, 'value') else str(p.status)}
+                            for p in phases[:8]
+                        ],
+                    }
+            except Exception:
+                pass
+        if not ctx.get('goals'):
+            try:
+                db_goals = uow.goals.list_by_user(user_id)
+                if db_goals:
+                    ctx['goals'] = [
+                        {'title': g.title, 'targetRole': g.target_role, 'deadline': g.deadline}
+                        for g in db_goals[:4]
+                    ]
+            except Exception:
+                pass
+        if not ctx.get('latestGapAnalysis'):
+            try:
+                ga = uow.session.execute(
+                    select(GapAnalysis)
+                    .where(GapAnalysis.user_id == user_id)
+                    .order_by(GapAnalysis.created_at.desc())
+                    .limit(1)
+                ).scalar_one_or_none()
+                if ga:
+                    payload = ga.result_payload or {}
+                    ctx['latestGapAnalysis'] = {
+                        'targetRole': ga.target_role,
+                        'matchPct': ga.match_percentage,
+                        'readiness': ga.job_readiness_score,
+                        'missingSkills': (payload.get('missing_skills') or [])[:8],
+                    }
+            except Exception:
+                pass
+
+    if user_id:
         last_query = ''
         for msg in reversed(messages):
             if msg.get('role') == 'user' and isinstance(msg.get('content'), str):
                 last_query = msg['content'].strip()
                 break
         try:
-            notes = uow.vault.search(user_id, last_query, limit=4) if last_query else []
-            if not notes:
-                notes = uow.vault.list_by_user(user_id)[:3]
-            if notes:
-                ctx['vaultNotes'] = [
-                    {
+            matched = uow.vault.search(user_id, last_query, limit=5) if last_query else []
+            recent = uow.vault.list_by_user(user_id)[:4]
+            merged: List[Any] = []
+            seen_ids = set()
+            for n in [*matched, *recent]:
+                if n.id in seen_ids:
+                    continue
+                seen_ids.add(n.id)
+                merged.append(n)
+                if len(merged) >= 6:
+                    break
+            if merged:
+                notes_ctx = []
+                for n in merged:
+                    raw = store.get_object(n.s3_key) if store else None
+                    body = raw.decode('utf-8') if raw is not None else (n.content_excerpt or '')
+                    notes_ctx.append({
                         'id': n.id,
                         'title': n.title,
                         'file_path': n.file_path,
-                        'excerpt': (n.content_excerpt or '')[:320],
-                    }
-                    for n in notes
-                ]
+                        'excerpt': body[:280],
+                    })
+                ctx['vaultNotes'] = notes_ctx
         except Exception:
             pass
     return ctx
 
 
 @router.post('/chat')
-@limiter.limit("20/minute")
+@limiter.limit("60/minute")
 async def route_chat(
     request: Request,
     body: ChatRequest,
@@ -131,13 +188,13 @@ async def route_chat(
     uow: UnitOfWork = Depends(get_uow),
     store: BlobStore = Depends(get_blob_store),
 ):
-    enriched = _enrich_chat_context(uow, user_id, body.messages, body.context)
+    enriched = _enrich_chat_context(uow, user_id, body.messages, body.context, store=store)
     result = await process_chat_message(body.messages, enriched, uow=uow, store=store, user_id=user_id)
     return {**result, 'userId': user_id or 'guest_user'}
 
 
 @router.post('/chat/stream')
-@limiter.limit("20/minute")
+@limiter.limit("60/minute")
 async def route_chat_stream(
     request: Request,
     body: ChatRequest,
@@ -145,7 +202,7 @@ async def route_chat_stream(
     uow: UnitOfWork = Depends(get_uow),
     store: BlobStore = Depends(get_blob_store),
 ):
-    enriched = _enrich_chat_context(uow, user_id, body.messages, body.context)
+    enriched = _enrich_chat_context(uow, user_id, body.messages, body.context, store=store)
     return StreamingResponse(
         stream_chat_response(body.messages, enriched, uow=uow, store=store, user_id=user_id),
         media_type='text/event-stream',

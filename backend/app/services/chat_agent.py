@@ -1,7 +1,9 @@
+import asyncio
 import json
 import logging
 import os
 import re
+import time
 from typing import Any, Dict, List, Optional
 import urllib.request
 from app.services.llm_client import get_client, parse_llm_json
@@ -16,21 +18,23 @@ from app.services.ai_guardrails import (
 
 logger = logging.getLogger("levelup.chat_agent")
 
+_MODEL_COOLDOWN_UNTIL: Dict[str, float] = {}
+
 AGENT_TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "create_task",
-            "description": "Create a new task on the user's Kanban board",
+            "description": "Stage a new task on the Kanban board",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "Task title"},
-                    "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"], "description": "Task priority"},
-                    "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"], "description": "Initial status"},
-                    "deadline": {"type": "string", "description": "Deadline in YYYY-MM-DDTHH:MM:SS format, or null"},
-                    "estimated_minutes": {"type": "integer", "minimum": 5, "maximum": 1440, "description": "Estimated study duration (ETD) in minutes, e.g. 60 or 90"},
-                    "notes": {"type": "string", "description": "Optional notes"},
+                    "title": {"type": "string"},
+                    "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
+                    "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]},
+                    "deadline": {"type": "string", "description": "YYYY-MM-DDTHH:MM:SS or null"},
+                    "estimated_minutes": {"type": "integer", "minimum": 5, "maximum": 1440},
+                    "notes": {"type": "string"},
                 },
                 "required": ["title"],
             },
@@ -40,11 +44,11 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "update_task_status",
-            "description": "Move a task to a different status column (To Do, In Progress, Completed)",
+            "description": "Move task between To Do, In Progress, Completed",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task_title": {"type": "string", "description": "Title of the task to update"},
+                    "task_title": {"type": "string"},
                     "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]},
                 },
                 "required": ["task_title", "status"],
@@ -55,11 +59,11 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "update_task_priority",
-            "description": "Change a task's priority level",
+            "description": "Change task priority",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "task_title": {"type": "string", "description": "Title of the task to update"},
+                    "task_title": {"type": "string"},
                     "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
                 },
                 "required": ["task_title", "priority"],
@@ -70,12 +74,10 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "delete_task",
-            "description": "Delete a task from the board",
+            "description": "Delete a task when explicitly asked",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "task_title": {"type": "string", "description": "Title of the task to delete"},
-                },
+                "properties": {"task_title": {"type": "string"}},
                 "required": ["task_title"],
             },
         },
@@ -84,12 +86,12 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "create_skill",
-            "description": "Add a new skill to the user's portfolio",
+            "description": "Add a skill to portfolio",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "Skill name"},
-                    "category_name": {"type": "string", "description": "Category to file the skill under"},
+                    "title": {"type": "string"},
+                    "category_name": {"type": "string"},
                     "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
                 },
                 "required": ["title"],
@@ -100,12 +102,12 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "update_skill_progress",
-            "description": "Update a skill's progress percentage",
+            "description": "Update numeric skill progress percentage (0-100); only use when % is given",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "skill_name": {"type": "string", "description": "Name of the skill"},
-                    "progress": {"type": "integer", "minimum": 0, "maximum": 100, "description": "New progress value"},
+                    "skill_name": {"type": "string"},
+                    "progress": {"type": "integer", "minimum": 0, "maximum": 100},
                 },
                 "required": ["skill_name", "progress"],
             },
@@ -115,13 +117,13 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "update_skill_subskills",
-            "description": "Add subskills or mark subskills completed under an existing skill",
+            "description": "Add new subskills or mark subskill checklist items completed on a skill",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "skill_name": {"type": "string", "description": "Name of an existing tracked skill"},
-                    "add_items": {"type": "array", "items": {"type": "string"}, "description": "New subskill titles to add"},
-                    "complete_items": {"type": "array", "items": {"type": "string"}, "description": "Existing subskill titles to mark completed"},
+                    "skill_name": {"type": "string"},
+                    "add_items": {"type": "array", "items": {"type": "string"}},
+                    "complete_items": {"type": "array", "items": {"type": "string"}},
                 },
                 "required": ["skill_name"],
             },
@@ -131,13 +133,13 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "create_goal",
-            "description": "Create a career or learning goal for the learner",
+            "description": "Create a career goal",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "Goal title, e.g. Backend Python Engineer"},
-                    "target_role": {"type": "string", "description": "Target role name"},
-                    "deadline": {"type": "string", "description": "Optional YYYY-MM-DD target date"},
+                    "title": {"type": "string"},
+                    "target_role": {"type": "string"},
+                    "deadline": {"type": "string"},
                 },
                 "required": ["title"],
             },
@@ -146,13 +148,29 @@ AGENT_TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "create_or_update_vault_note",
-            "description": "Create or update a Markdown note in the user's Cloud Vault",
+            "name": "update_roadmap_phase",
+            "description": "Update a phase status in active roadmap",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "file_path": {"type": "string", "description": "Vault path ending in .md, e.g. Algo/BinarySearch.md"},
-                    "content": {"type": "string", "description": "Full Markdown note content"},
+                    "phase_index": {"type": "integer", "minimum": 0},
+                    "phase_title": {"type": "string"},
+                    "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]},
+                },
+                "required": ["status"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_or_update_vault_note",
+            "description": "Save a Markdown note (.md) to Cloud Vault",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "e.g. Systems/Caching.md"},
+                    "content": {"type": "string"},
                 },
                 "required": ["file_path", "content"],
             },
@@ -161,20 +179,57 @@ AGENT_TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "extract_tasks_from_note",
+            "description": "Convert [ ] checkboxes in a Vault note into Kanban tasks",
+            "parameters": {
+                "type": "object",
+                "properties": {"note_path_or_title": {"type": "string"}},
+                "required": ["note_path_or_title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "link_related_notes",
+            "description": "Auto-link [[WikiLinks]] across related Vault notes",
+            "parameters": {
+                "type": "object",
+                "properties": {"note_path_or_title": {"type": "string"}},
+                "required": ["note_path_or_title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "read_vault_note",
-            "description": "Read the full Markdown content of a Cloud Vault note by path or title (read-only)",
+            "description": "Read full Markdown body of a Vault note (read-only)",
+            "parameters": {
+                "type": "object",
+                "properties": {"file_path_or_title": {"type": "string"}},
+                "required": ["file_path_or_title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_vault_notes",
+            "description": "Search Vault notes by keyword or #tag (read-only)",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "file_path_or_title": {"type": "string", "description": "Exact file_path (e.g. Algo/DP.md) or note title"},
+                    "query": {"type": "string"},
+                    "tag": {"type": "string"},
                 },
-                "required": ["file_path_or_title"],
+                "required": [],
             },
         },
     },
 ]
 
-READ_ONLY_TOOLS = {"read_vault_note"}
+READ_ONLY_TOOLS = {"read_vault_note", "search_vault_notes"}
 
 # Maps tool call names to the action format the frontend already understands
 def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -258,6 +313,25 @@ def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "content": args.get("content", ""),
             },
         }
+    if name == "update_roadmap_phase":
+        return {
+            "type": "UPDATE_ROADMAP_PHASE",
+            "data": {
+                "phaseIndex": args.get("phase_index"),
+                "phaseTitle": args.get("phase_title") or "",
+                "status": args.get("status", "COMPLETED"),
+            },
+        }
+    if name == "extract_tasks_from_note":
+        return {
+            "type": "EXTRACT_NOTE_TASKS",
+            "data": {"notePathOrTitle": args.get("note_path_or_title", "")},
+        }
+    if name == "link_related_notes":
+        return {
+            "type": "LINK_RELATED_NOTES",
+            "data": {"notePathOrTitle": args.get("note_path_or_title", "")},
+        }
     return {"type": name.upper(), "data": args}
 
 
@@ -269,10 +343,30 @@ def _execute_read_tool(
     user_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Execute read-only context inspection tools cleanly inside the agent loop."""
-    if name != "read_vault_note":
+    if name not in READ_ONLY_TOOLS:
         return {"error": f"Unknown read tool: {name}"}
     if not uow or not user_id:
         return {"error": "Cloud Vault lookup unavailable in offline mode"}
+    if name == "search_vault_notes":
+        query = (args.get("query") or "").strip()
+        tag = (args.get("tag") or "").strip()
+        try:
+            matches = uow.vault.search(user_id, query, tag=tag or None, limit=5) if (query or tag) else uow.vault.list_by_user(user_id)[:5]
+            return {
+                "count": len(matches),
+                "notes": [
+                    {
+                        "id": n.id,
+                        "title": n.title,
+                        "file_path": n.file_path,
+                        "tags": json.loads(n.tags_json or "[]") if hasattr(n, "tags_json") else [],
+                        "excerpt": (n.content_excerpt or "")[:400],
+                    }
+                    for n in matches
+                ],
+            }
+        except Exception as exc:
+            return {"error": f"Failed to search notes: {exc}"}
     query = (args.get("file_path_or_title") or "").strip()
     if not query:
         return {"error": "Missing file_path_or_title"}
@@ -386,13 +480,144 @@ def _smart_fallback_response(query: str, context: Dict[str, Any]) -> Dict[str, A
             }
         })
         return {
-            'reply': f"✅ Added **{title}** to your **{'Current (In Progress)' if status == 'IN_PROGRESS' else 'To Do'}** board with **{priority}** priority!",
+            'reply': f"Staged **{title}** for **{'Current (In Progress)' if status == 'IN_PROGRESS' else 'To Do'}** with **{priority}** priority.",
             'actions': actions,
-            'suggestedFollowUps': [
-                "Show my current tasks",
-                "Add another task for tomorrow",
-                "What skills should I learn next?"
-            ]
+            'suggestedFollowUps': []
+        }
+
+    # 1b. Update task status / priority / delete / create skill / goal / vault note in offline fallback
+    if re.search(r'\b(?:delete|remove)\b.*\btask\b', q):
+        target = next((t for t in tasks if t.get('title', '').lower() in q), tasks[0] if tasks else None)
+        if target:
+            return {
+                'reply': f"Staged deletion of **{target.get('title')}** for your approval.",
+                'actions': [{'type': 'DELETE_TASK', 'data': {'taskTitle': target.get('title')}}],
+                'suggestedFollowUps': []
+            }
+
+    if re.search(r'\b(?:roadmap|phase)\b', q) and re.search(r'\b(?:update|mark|complete|finish|start|move)\b', q):
+        pm = re.search(r'phase\s*(\d+)', q)
+        idx = max(0, int(pm.group(1)) - 1) if pm else 0
+        st = 'COMPLETED' if any(w in q for w in ('complete', 'done', 'finish')) else 'IN_PROGRESS' if 'progress' in q or 'start' in q else 'NOT_STARTED'
+        return {
+            'reply': f"Staged roadmap phase #{idx + 1} update to **{st}**.",
+            'actions': [{'type': 'UPDATE_ROADMAP_PHASE', 'data': {'phaseIndex': idx, 'phaseTitle': '', 'status': st}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\bsubskill', q):
+        target = next((s for s in tracked_skills if (s.get('name') or '').lower() in q), tracked_skills[0] if tracked_skills else None)
+        sk_name = target.get('name') if target else 'Skill'
+        add_items = []
+        complete_items = []
+        m_add = re.search(r'add\s+([A-Za-z0-9._+-]+)(?:\s+subskill|\s+under|$)', query, re.IGNORECASE)
+        if m_add:
+            add_items.append(m_add.group(1).strip())
+        m_comp = re.search(r'mark\s+([A-Za-z0-9._+-]+)\s+completed', query, re.IGNORECASE)
+        if m_comp:
+            complete_items.append(m_comp.group(1).strip())
+        return {
+            'reply': f"Staged subskill update for **{sk_name}**.",
+            'actions': [{'type': 'UPDATE_SKILL_SUBSKILLS', 'data': {'skillName': sk_name, 'addItems': add_items, 'completeItems': complete_items}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\b(?:update|set)\b.*\bskill\b', q):
+        pct_match = re.search(r'(\d{1,3})\s*%', q)
+        pct = min(100, int(pct_match.group(1))) if pct_match else 50
+        target = next((s for s in tracked_skills if (s.get('name') or '').lower() in q), tracked_skills[0] if tracked_skills else None)
+        if target:
+            return {
+                'reply': f"Staged skill progress update for **{target.get('name')}** to **{pct}%**.",
+                'actions': [{'type': 'UPDATE_SKILL_PROGRESS', 'data': {'skillName': target.get('name'), 'progress': pct}}],
+                'suggestedFollowUps': []
+            }
+
+    if re.search(r'\b(?:add|track|create)\b.*\bskill\b', q):
+        m = re.search(r'skill\s+([a-z0-9\s._+-]+?)(?:\s+under|\s+with|$)', query, re.IGNORECASE)
+        sk_title = m.group(1).strip() if m else 'New Skill'
+        return {
+            'reply': f"Staged new skill **{sk_title}** for your portfolio.",
+            'actions': [{'type': 'CREATE_SKILL', 'data': {'title': sk_title, 'categoryName': 'General', 'priority': 'HIGH' if 'high' in q else 'MEDIUM'}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\b(?:add|create|set)\b.*\bgoal\b', q):
+        return {
+            'reply': "Staged new career goal for your approval.",
+            'actions': [{'type': 'CREATE_GOAL', 'data': {'title': query[:80], 'targetRole': query[:80]}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\b(?:extract|convert)\b.*\b(?:task|tasks|checklist)\b', q):
+        pm = re.search(r'([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\.md)', query)
+        target_ref = pm.group(1) if pm else ((vault_notes[0].get('file_path') or vault_notes[0].get('title')) if vault_notes else 'Notes')
+        return {
+            'reply': f"Staged task extraction from **{target_ref}** for your approval.",
+            'actions': [{'type': 'EXTRACT_NOTE_TASKS', 'data': {'notePathOrTitle': target_ref}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\b(?:auto-?link|link|connect)\b.*\b(?:note|notes|wikilink)\b', q):
+        pm = re.search(r'([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\.md)', query)
+        target_ref = pm.group(1) if pm else ((vault_notes[0].get('file_path') or vault_notes[0].get('title')) if vault_notes else 'Notes')
+        return {
+            'reply': f"Staged auto-linking for **{target_ref}** for your approval.",
+            'actions': [{'type': 'LINK_RELATED_NOTES', 'data': {'notePathOrTitle': target_ref}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\b(?:write|draft|create|save)\b.*\bnote\b', q):
+        pm = re.search(r'([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+\.md)', query)
+        fpath = pm.group(1) if pm else 'Notes/Study_Note.md'
+        return {
+            'reply': f"Staged Vault note **{fpath}** for your approval.",
+            'actions': [{'type': 'UPSERT_VAULT_NOTE', 'data': {'filePath': fpath, 'content': f"# {fpath.rsplit('/', 1)[-1].replace('.md', '')}\n\n{query}"}}],
+            'suggestedFollowUps': []
+        }
+
+    if re.search(r'\b(?:set|change|update)\b.*\bpriority\b', q):
+        prio = 'HIGH' if 'high' in q else 'LOW' if 'low' in q else 'MEDIUM'
+        target = next((t for t in tasks if t.get('title', '').lower() in q), tasks[0] if tasks else None)
+        if target:
+            return {
+                'reply': f"Staged priority update for **{target.get('title')}** to **{prio}**.",
+                'actions': [{'type': 'UPDATE_TASK_PRIORITY', 'data': {'taskTitle': target.get('title'), 'priority': prio}}],
+                'suggestedFollowUps': []
+            }
+
+    if re.search(r'\b(?:move|mark)\b.*\b(?:in progress|completed|done|to do)\b', q):
+        st = 'COMPLETED' if any(w in q for w in ('completed', 'done')) else 'IN_PROGRESS' if 'progress' in q else 'NOT_STARTED'
+        target = next((t for t in tasks if t.get('title', '').lower() in q), tasks[0] if tasks else None)
+        if target:
+            return {
+                'reply': f"Staged status move for **{target.get('title')}** to **{st}**.",
+                'actions': [{'type': 'UPDATE_TASK_STATUS', 'data': {'taskTitle': target.get('title'), 'status': st}}],
+                'suggestedFollowUps': []
+            }
+
+    if re.search(r'\b(?:read|open|show|search|find|check|quiz)\b', q) and ('.md' in q or 'note' in q or '#' in q or 'vault' in q):
+        if vault_notes:
+            note = next(
+                (n for n in vault_notes if (n.get('file_path') or '').lower() in q or (n.get('title') or '').lower() in q),
+                vault_notes[0],
+            )
+            return {
+                'reply': f"### {note.get('title') or note.get('file_path')}\n`{note.get('file_path')}`\n\n{(note.get('excerpt') or '')[:280]}",
+                'actions': [],
+                'suggestedFollowUps': []
+            }
+        return {
+            'reply': "No matching notes found in your Cloud Vault.",
+            'actions': [],
+            'suggestedFollowUps': []
+        }
+
+    if q in ('hi', 'hello', 'hey', 'hey there'):
+        return {
+            'reply': "Hi! Ask me about coding concepts, your Vault notes, roadmap gaps, or tell me to create tasks or notes.",
+            'actions': [],
+            'suggestedFollowUps': []
         }
 
     # 2. Contextual Page & Vault Summary
@@ -443,12 +668,17 @@ def _build_llm_messages(
     context: Dict[str, Any],
     allow_images: bool = True,
 ) -> List[Dict[str, Any]]:
-    context_str = json.dumps(context, indent=2)
-    system = f"{CHAT_SYSTEM_PROMPT}\n\n### Current User Context:\n{context_str}\n"
+    context_str = json.dumps(context, separators=(",", ":"))
+    system = f"{CHAT_SYSTEM_PROMPT}\n\n### Context:\n{context_str}"
     llm_messages = [{"role": "system", "content": system}]
-    for m in messages[-10:]:
+    for m in messages[-6:]:
         role = m.get("role", "user")
         content = m.get("content", "")
+        if role == "assistant" and isinstance(content, str):
+            if len(content) > 700:
+                content = content[:700] + "..."
+            if re.search(r"\bstaged\b", content, re.I):
+                content = f"[Prior tool call was dispatched via API] {content}"
         image = m.get("image")
         if role == "user" and image and allow_images:
             llm_messages.append({
@@ -484,11 +714,153 @@ def _serialize_tool_msg(msg: Any) -> Dict[str, Any]:
     }
 
 
+def _extract_inline_action_envelope(raw_content: str, collected_actions: List[Dict[str, Any]]) -> tuple[str, Optional[List[str]]]:
+    """Handle fallback text JSON envelopes ({reply, actions} or {action, parameters}) cleanly."""
+    parsed = parse_llm_json(raw_content)
+    if not isinstance(parsed, dict):
+        return raw_content, None
+    if "reply" in parsed:
+        old_actions = parsed.get("actions", [])
+        if isinstance(old_actions, list):
+            collected_actions.extend(old_actions)
+        return parsed["reply"], parsed.get("suggestedFollowUps")
+    if "action" in parsed and isinstance(parsed.get("action"), str):
+        params = parsed.get("parameters") or parsed.get("arguments") or parsed.get("args") or {}
+        if isinstance(params, dict) and parsed["action"] not in READ_ONLY_TOOLS:
+            collected_actions.append(_tool_call_to_action(parsed["action"], params))
+            cleaned = re.sub(r"```(?:json)?\s*\{[\s\S]*?\}\s*```", "", raw_content).strip()
+            cleaned = re.sub(r"\{[\s\S]*\"action\"[\s\S]*\}", "", cleaned).strip()
+            return cleaned or "Staged for your approval.", None
+    if "target_role" in parsed and "title" in parsed:
+        collected_actions.append(_tool_call_to_action("create_goal", parsed))
+        cleaned = re.sub(r"```(?:json)?\s*\{[\s\S]*?\}\s*```", "", raw_content).strip()
+        return cleaned or "Staged goal for your approval.", None
+    return raw_content, None
+
+
 def _select_chat_model(client_info: Dict[str, Any], messages: List[Dict[str, Any]]) -> str:
     has_image = any(m.get("image") for m in messages[-10:])
     if has_image and client_info.get("vision_model"):
         return client_info["vision_model"]
     return client_info["model"]
+
+
+def _format_staged_actions_reply(actions: List[Dict[str, Any]]) -> str:
+    """Zero-latency deterministic summary for staged workspace mutations."""
+    lines = ["**Staged for your approval:**"]
+    for act in actions:
+        t = act.get("type")
+        d = act.get("data") or {}
+        if t == "CREATE_TASK":
+            lines.append(f"- Create task **{d.get('title')}** ({d.get('priority', 'MEDIUM')} priority)")
+        elif t == "UPDATE_TASK_STATUS":
+            lines.append(f"- Move **{d.get('taskTitle')}** -> **{d.get('status')}**")
+        elif t == "UPDATE_TASK_PRIORITY":
+            lines.append(f"- Set **{d.get('taskTitle')}** priority -> **{d.get('priority')}**")
+        elif t == "DELETE_TASK":
+            lines.append(f"- Delete task **{d.get('taskTitle')}**")
+        elif t == "CREATE_SKILL":
+            lines.append(f"- Add skill **{d.get('title')}** ({d.get('categoryName', 'General')})")
+        elif t == "UPDATE_SKILL_PROGRESS":
+            lines.append(f"- Update **{d.get('skillName')}** -> **{d.get('progress')}%**")
+        elif t == "UPDATE_SKILL_SUBSKILLS":
+            lines.append(f"- Update subskills for **{d.get('skillName')}**")
+        elif t == "CREATE_GOAL":
+            lines.append(f"- Add goal **{d.get('title')}**")
+        elif t == "UPDATE_ROADMAP_PHASE":
+            lines.append(f"- Update roadmap phase **{d.get('phaseTitle') or ('#' + str((d.get('phaseIndex') or 0) + 1))}** -> **{d.get('status')}**")
+        elif t == "UPSERT_VAULT_NOTE":
+            lines.append(f"- Save Vault note `{d.get('filePath')}`")
+        elif t == "EXTRACT_NOTE_TASKS":
+            lines.append(f"- Extract tasks from `{d.get('notePathOrTitle')}`")
+        elif t == "LINK_RELATED_NOTES":
+            lines.append(f"- Auto-link related notes on `{d.get('notePathOrTitle')}`")
+    return "\n".join(lines)
+
+
+async def _create_completion_resilient(
+    client_info: Dict[str, Any],
+    target_model: str,
+    llm_messages: List[Dict[str, Any]],
+    allow_tools: bool = True,
+    tool_choice: str = "auto",
+) -> Any:
+    """Call LLM cleanly: skips cooling-down 429 models, uses Groq low reasoning effort, fails over to fast_model."""
+    now = time.monotonic()
+    candidates = [target_model]
+    fast_model = client_info.get("fast_model")
+    if fast_model and fast_model not in candidates:
+        candidates.append(fast_model)
+
+    ready = [m for m in candidates if _MODEL_COOLDOWN_UNTIL.get(m, 0) <= now]
+    models_to_try = ready + [m for m in candidates if m not in ready]
+
+    is_groq = "groq.com" in str(getattr(client_info["client"], "base_url", "")).lower()
+    last_exc: Optional[Exception] = None
+    for idx, model_name in enumerate(models_to_try):
+        kwargs: Dict[str, Any] = {
+            "model": model_name,
+            "temperature": 0.2,
+            "max_completion_tokens": 500,
+            "messages": llm_messages,
+        }
+        if is_groq:
+            kwargs["reasoning_effort"] = "low"
+        if allow_tools:
+            kwargs["tools"] = AGENT_TOOLS
+            kwargs["tool_choice"] = tool_choice
+        try:
+            return await client_info["client"].chat.completions.create(**kwargs)
+        except Exception as exc:
+            last_exc = exc
+            err_msg = str(exc).lower()
+            if "reasoning_effort" in err_msg and "reasoning_effort" in kwargs:
+                kwargs.pop("reasoning_effort", None)
+                return await client_info["client"].chat.completions.create(**kwargs)
+            is_tools_unsupported = allow_tools and any(w in err_msg for w in ("tool", "function")) and "400" in err_msg
+            if is_tools_unsupported:
+                kwargs.pop("tools", None)
+                kwargs.pop("tool_choice", None)
+                return await client_info["client"].chat.completions.create(**kwargs)
+            is_rate_limit = "429" in err_msg or "rate limit" in err_msg or "rate_limit" in err_msg
+            if is_rate_limit:
+                _MODEL_COOLDOWN_UNTIL[model_name] = time.monotonic() + 5.0
+                if idx + 1 < len(models_to_try):
+                    logger.warning("Model %s hit 429; failing over to %s", model_name, models_to_try[idx + 1])
+                    continue
+                raise
+            raise
+    if last_exc:
+        raise last_exc
+
+
+async def _recover_mimicked_staging(
+    client_info: Dict[str, Any],
+    target_model: str,
+    llm_messages: List[Dict[str, Any]],
+    last_user_query: str,
+    context: Dict[str, Any],
+    cleaned_text: str,
+    collected_actions: List[Dict[str, Any]],
+    uow: Any = None,
+    store: Any = None,
+    user_id: Optional[str] = None,
+) -> None:
+    """If the LLM mimics prior 'Staged...' text without calling a tool, force a tool pass or extract deterministically."""
+    if collected_actions or not re.search(r"\bstaged\b", cleaned_text or "", re.I):
+        return
+    try:
+        forced = await _create_completion_resilient(
+            client_info, target_model, llm_messages, allow_tools=True, tool_choice="required"
+        )
+        f_msg = forced.choices[0].message
+        if hasattr(f_msg, "tool_calls") and f_msg.tool_calls:
+            _dispatch_tool_calls(f_msg.tool_calls, list(llm_messages), collected_actions, uow=uow, store=store, user_id=user_id)
+    except Exception:
+        pass
+    if not collected_actions:
+        fb = _smart_fallback_response(last_user_query, context)
+        collected_actions.extend(fb.get("actions") or [])
 
 
 async def process_chat_message(
@@ -519,7 +891,6 @@ async def process_chat_message(
 
     # GitHub URL enrichment
     if "github.com/" in last_user_query:
-        import asyncio
         github_info = await asyncio.to_thread(_fetch_github_repo_summary, last_user_query)
         if github_info:
             context["githubInspection"] = github_info
@@ -534,54 +905,39 @@ async def process_chat_message(
     collected_actions: List[Dict[str, Any]] = []
 
     try:
-        # Agent loop — up to 5 iterations of tool calling
+        # Agent loop — up to 4 tool iterations + 1 guaranteed final response turn
+        msg = None
         for _iteration in range(5):
-            try:
-                response = await client_info["client"].chat.completions.create(
-                    model=target_model,
-                    temperature=0.25,
-                    messages=llm_messages,
-                    tools=AGENT_TOOLS,
-                    tool_choice="auto",
-                )
-            except Exception:
-                # Model may not support tools param — fall back to no-tools call
-                response = await client_info["client"].chat.completions.create(
-                    model=target_model,
-                    temperature=0.25,
-                    messages=llm_messages,
-                )
+            allow_tools = _iteration < 4
+            response = await _create_completion_resilient(client_info, target_model, llm_messages, allow_tools=allow_tools)
+            msg = response.choices[0].message
 
-            choice = response.choices[0]
-            msg = choice.message
-
-            # If the model made tool calls, collect them and feed results back
-            if hasattr(msg, "tool_calls") and msg.tool_calls:
+            if allow_tools and hasattr(msg, "tool_calls") and msg.tool_calls:
                 llm_messages.append(_serialize_tool_msg(msg))
+                has_read = any(tc.function.name in READ_ONLY_TOOLS for tc in msg.tool_calls)
                 _dispatch_tool_calls(msg.tool_calls, llm_messages, collected_actions, uow=uow, store=store, user_id=user_id)
+                if has_read:
+                    continue
+                safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
+                if safe_actions:
+                    return {
+                        "reply": (msg.content or "").strip() or _format_staged_actions_reply(safe_actions),
+                        "actions": safe_actions,
+                        "suggestedFollowUps": derive_follow_ups(context, safe_actions),
+                    }
                 continue
 
-            # Text response — we're done
-            content = msg.content or ""
-
-            # Try parsing as the old JSON format for backward compat with prompt-based models
-            parsed = parse_llm_json(content)
-            if isinstance(parsed, dict) and "reply" in parsed:
-                old_actions = parsed.get("actions", [])
-                if isinstance(old_actions, list):
-                    collected_actions.extend(old_actions)
-                safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
-                return {
-                    "reply": sanitize_reply_markdown(parsed["reply"]),
-                    "actions": safe_actions,
-                    "suggestedFollowUps": parsed.get("suggestedFollowUps") or derive_follow_ups(context, safe_actions),
-                }
-
+            content = (msg.content or "").strip()
+            cleaned_text, _fups = _extract_inline_action_envelope(content, collected_actions)
+            await _recover_mimicked_staging(
+                client_info, target_model, llm_messages, last_user_query, context, cleaned_text, collected_actions,
+                uow=uow, store=store, user_id=user_id,
+            )
             safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
             return {
-                "reply": sanitize_reply_markdown(content) or "Here is what I found for you.",
+                "reply": sanitize_reply_markdown(cleaned_text) or ("Staged requested workspace changes for your approval." if safe_actions else "Done."),
                 "actions": safe_actions,
-                "suggestedFollowUps": derive_follow_ups(context, safe_actions),
+                "suggestedFollowUps": _fups or derive_follow_ups(context, safe_actions),
             }
 
     except Exception as e:
@@ -720,7 +1076,6 @@ async def stream_chat_response(
     client_info = get_client()
 
     if "github.com/" in last_user_query:
-        import asyncio
         github_info = await asyncio.to_thread(_fetch_github_repo_summary, last_user_query)
         if github_info:
             context["githubInspection"] = github_info
@@ -738,58 +1093,53 @@ async def stream_chat_response(
     collected_actions: List[Dict[str, Any]] = []
 
     try:
-        # Agent loop with streaming on the final text response
+        # Agent loop — up to 4 tool iterations + 1 guaranteed final text turn
         for _iteration in range(5):
-            # Non-streaming call for tool-calling iterations
-            try:
-                response = await client_info["client"].chat.completions.create(
-                    model=target_model,
-                    temperature=0.25,
-                    messages=llm_messages,
-                    tools=AGENT_TOOLS,
-                    tool_choice="auto",
-                )
-            except Exception:
-                response = await client_info["client"].chat.completions.create(
-                    model=target_model,
-                    temperature=0.25,
-                    messages=llm_messages,
-                )
+            allow_tools = _iteration < 4
+            response = await _create_completion_resilient(client_info, target_model, llm_messages, allow_tools=allow_tools)
+            msg = response.choices[0].message
 
-            choice = response.choices[0]
-            msg = choice.message
-
-            if hasattr(msg, "tool_calls") and msg.tool_calls:
+            if allow_tools and hasattr(msg, "tool_calls") and msg.tool_calls:
                 llm_messages.append(_serialize_tool_msg(msg))
+                has_read = any(tc.function.name in READ_ONLY_TOOLS for tc in msg.tool_calls)
                 _dispatch_tool_calls(msg.tool_calls, llm_messages, collected_actions, uow=uow, store=store, user_id=user_id)
+                if has_read:
+                    continue
+                safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
+                if safe_actions:
+                    for act in safe_actions:
+                        yield _sse({"type": "tool_call", "action": act})
+                    fast_reply = sanitize_reply_markdown(msg.content or "") or _format_staged_actions_reply(safe_actions)
+                    yield _sse({"type": "token", "content": fast_reply})
+                    yield _sse({"type": "done", "actions": safe_actions, "suggestedFollowUps": []})
+                    return
                 continue
 
+            raw_content = (msg.content or "").strip()
+            cleaned_text, follow_ups = _extract_inline_action_envelope(raw_content, collected_actions)
+            await _recover_mimicked_staging(
+                client_info, target_model, llm_messages, last_user_query, context, cleaned_text, collected_actions,
+                uow=uow, store=store, user_id=user_id,
+            )
             safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
+
             for act in safe_actions:
                 yield _sse({"type": "tool_call", "action": act})
 
-            # Final iteration — stream the text response
-            try:
-                stream = await client_info["client"].chat.completions.create(
-                    model=target_model,
-                    temperature=0.25,
-                    messages=llm_messages,
-                    stream=True,
-                )
-                async for chunk in stream:
-                    delta = chunk.choices[0].delta if chunk.choices else None
-                    if delta and delta.content:
-                        yield _sse({"type": "token", "content": delta.content})
-            except Exception:
-                # Streaming not supported — send the already-fetched content as one chunk
-                content = sanitize_reply_markdown(msg.content or "")
-                if content:
-                    yield _sse({"type": "token", "content": content})
+            default_reply = _format_staged_actions_reply(safe_actions) if safe_actions else "Done."
+            clean_reply = sanitize_reply_markdown(cleaned_text) or default_reply
+            tokens = re.findall(r"\S+\s*", clean_reply)
+            chunk_size = 8
+            for idx in range(0, len(tokens), chunk_size):
+                piece = "".join(tokens[idx : idx + chunk_size])
+                if piece:
+                    yield _sse({"type": "token", "content": piece})
+                    await asyncio.sleep(0.004)
 
             yield _sse({
                 "type": "done",
                 "actions": safe_actions,
-                "suggestedFollowUps": derive_follow_ups(context, safe_actions),
+                "suggestedFollowUps": follow_ups or derive_follow_ups(context, safe_actions),
             })
             return
 

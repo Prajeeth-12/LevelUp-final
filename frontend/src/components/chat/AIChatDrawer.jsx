@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import {
-  Sparkles, Send, X, RotateCcw, Bot, User,
-  CheckCircle2, ChevronRight, RefreshCw, Mic,
+  Sparkles, Send, Square, X, RotateCcw, Bot, User,
+  CheckCircle2, RefreshCw, Mic, Copy,
   Volume2, VolumeX, Check, Paperclip, ShieldCheck, Globe, EyeOff,
   PanelLeft, PanelRight, Maximize2, Minimize2
 } from 'lucide-react'
@@ -19,55 +19,55 @@ const PAGE_META = {
   home: {
     label: 'Dashboard',
     prompts: [
-      { label: '✨ Summarize this page', prompt: 'Summarize what I am looking at across my active tasks, skills, and notes.' },
-      { label: '📋 Plan today\'s priorities', prompt: 'Look at my current tasks and suggest the top 2 tasks I should focus on today.' },
-      { label: '🔍 Inspect GitHub Repo', prompt: 'Analyze https://github.com/facebook/react and suggest 3 concrete study tasks.' },
-      { label: '🎙️ Mock Interview', prompt: 'Give me 1 challenging technical interview question based on my top tracked skills.' },
+      { label: 'Summarize workspace', prompt: 'Summarize what I have across my tasks, skills, roadmap, and Cloud Vault notes.' },
+      { label: 'Audit skill gaps', prompt: 'Check my tracked skills and latest JD gap analysis and tell me what to focus on next.' },
+      { label: 'Plan today\'s focus', prompt: 'Pick my top 2 open tasks for today and explain why.' },
+      { label: 'Quiz from my notes', prompt: 'Give me 2 short quiz questions strictly from my Cloud Vault notes.' },
     ],
   },
   graph: {
     label: 'Graph & Vault',
     prompts: [
-      { label: '🧠 Summarize my vault notes', prompt: 'Summarize my Cloud Vault notes and highlight key ideas.' },
-      { label: '📝 Extract study tasks', prompt: 'Review my notes and create 2 concrete study tasks from any open topics.' },
-      { label: '🎯 Quiz me on notes', prompt: 'Give me a short conceptual quiz based on my Cloud Vault notes.' },
-      { label: '🔗 Connect concepts', prompt: 'How do my skills and vault notes connect right now? What is missing?' },
+      { label: 'Summarize Vault notes', prompt: 'Search and summarize my Cloud Vault notes with key takeaways.' },
+      { label: 'Extract tasks from notes', prompt: 'Check my Vault notes and extract checklist items into study tasks.' },
+      { label: 'Quiz me from notes', prompt: 'Read my top Cloud Vault note and give me 2 short quiz questions.' },
+      { label: 'Auto-link notes', prompt: 'Check my Vault notes and stage [[WikiLinks]] across related notes.' },
     ],
   },
   tasks: {
     label: 'Tasks Board',
     prompts: [
-      { label: '⚡ Prioritize today', prompt: 'Prioritize my open tasks for today and suggest what to move to In Progress.' },
-      { label: '➕ Add task for tomorrow', prompt: 'Add a high-priority task for tomorrow to review system design fundamentals.' },
-      { label: '🧩 Break down work', prompt: 'Break down my In Progress tasks into smaller actionable steps.' },
-      { label: '✨ Summarize board', prompt: 'Summarize my current task board and highlight overdue or high-priority work.' },
+      { label: 'Prioritize open tasks', prompt: 'Prioritize my open tasks for today and stage status updates if needed.' },
+      { label: 'Add study task', prompt: 'Add a high-priority task for tomorrow: Review my open skill gaps, ETD 45 minutes.' },
+      { label: 'Break down In Progress', prompt: 'Break down my In Progress tasks into smaller actionable steps.' },
+      { label: 'Summarize board', prompt: 'Summarize my Kanban board and highlight high-priority items.' },
     ],
   },
   planner: {
-    label: 'Roadmap Planner',
+    label: 'Planner',
     prompts: [
-      { label: '🧭 Review active roadmap', prompt: 'Review my active roadmap and summarize what I should focus on next.' },
-      { label: '➕ Add milestone task', prompt: 'Create a task for the next milestone in my active roadmap.' },
-      { label: '⏱️ Weekly study plan', prompt: 'Suggest how to pace my active roadmap across this week.' },
-      { label: '✨ Summarize this page', prompt: 'Summarize my roadmap progress and linked skills.' },
+      { label: 'Review roadmap & gaps', prompt: 'Review my active roadmap phases and latest JD skill gaps.' },
+      { label: 'Next phase tasks', prompt: 'Suggest 2 tasks for the next phase of my active roadmap.' },
+      { label: 'Weekly study pacing', prompt: 'Suggest how to pace my active roadmap across this week.' },
+      { label: 'Update phase status', prompt: 'Which roadmap phase am I on right now?' },
     ],
   },
   'skills & portfolio': {
     label: 'Skills & Portfolio',
     prompts: [
-      { label: '📊 Audit skill gaps', prompt: 'Audit my tracked skills and point out what I should level up next.' },
-      { label: '🏆 Highlight strengths', prompt: 'Summarize my portfolio readiness based on my completed tasks and skills.' },
-      { label: '🎙️ Mock interview', prompt: 'Ask me an interview question on my highest-priority skill.' },
-      { label: '➕ Add practice task', prompt: 'Create a practice task to boost my lowest-progress skill.' },
+      { label: 'Audit skill gaps', prompt: 'Audit my tracked skills and latest JD gap analysis to tell me what to level up next.' },
+      { label: 'Suggest skill practice', prompt: 'Create a concrete practice task for my lowest-progress skill.' },
+      { label: 'Check Vault coverage', prompt: 'Which of my tracked skills are missing Cloud Vault notes?' },
+      { label: 'Highlight strengths', prompt: 'Summarize my portfolio readiness from my skills and completed tasks.' },
     ],
   },
   portfolio: {
     label: 'Skills & Portfolio',
     prompts: [
-      { label: '📊 Audit skill gaps', prompt: 'Audit my tracked skills and point out what I should level up next.' },
-      { label: '🏆 Highlight strengths', prompt: 'Summarize my portfolio readiness based on my completed tasks and skills.' },
-      { label: '🎙️ Mock interview', prompt: 'Ask me an interview question on my highest-priority skill.' },
-      { label: '➕ Add practice task', prompt: 'Create a practice task to boost my lowest-progress skill.' },
+      { label: 'Audit skill gaps', prompt: 'Audit my tracked skills and latest JD gap analysis to tell me what to level up next.' },
+      { label: 'Suggest skill practice', prompt: 'Create a concrete practice task for my lowest-progress skill.' },
+      { label: 'Check Vault coverage', prompt: 'Which of my tracked skills are missing Cloud Vault notes?' },
+      { label: 'Highlight strengths', prompt: 'Summarize my portfolio readiness from my skills and completed tasks.' },
     ],
   },
 }
@@ -76,12 +76,8 @@ const getInitialWelcome = (pageLabel) => ([
   {
     id: 'welcome',
     role: 'assistant',
-    content: `👋 Hi! I'm your **LevelUP Gemini Side Panel**.\n\nI'm docked alongside **${pageLabel}** so you can browse notes, edit tasks, or switch tabs while we chat.\n\nAsk me to summarize the current view, search your Cloud Vault notes, analyze diagrams, or stage tasks with your approval.`,
-    suggestedFollowUps: [
-      'Summarize this page',
-      'What should I focus on next?',
-      'Add a task: Review notes tomorrow'
-    ],
+    content: `LevelUP Workspace Copilot docked alongside **${pageLabel}**. Ask me to manage your **Tasks**, search or update your **Cloud Vault notes**, or track your **JD Skill Gaps & Roadmap**.`,
+    suggestedFollowUps: [],
     pendingActions: [],
     actionsExecuted: []
   }
@@ -103,10 +99,10 @@ export const AIChatDrawer = ({
   isResizing = false,
   onResizingChange,
 }) => {
-  const { tasks, createTask, moveToStatus, setTaskPriority, deleteTask } = useTasks()
+  const { tasks, createTask, moveToStatus, setTaskPriority, deleteTask, refreshTasks } = useTasks()
   const { skills, createSkill, updateSkill, updateSkillSubskills } = useSkills()
   const { addGoal } = useGoals()
-  const { roadmap } = useRoadmap()
+  const { roadmap, refreshRoadmap } = useRoadmap()
 
   const pageMeta = PAGE_META[pageName] || {
     label: pageName ? pageName.charAt(0).toUpperCase() + pageName.slice(1) : 'Workspace',
@@ -124,25 +120,40 @@ export const AIChatDrawer = ({
   const [historyLoaded, setHistoryLoaded] = useState(false)
   const [includePageContext, setIncludePageContext] = useState(true)
   const [vaultNotes, setVaultNotes] = useState([])
+  const [copiedId, setCopiedId] = useState(null)
 
   const messagesEndRef = useRef(null)
   const inputRef = useRef(null)
   const fileInputRef = useRef(null)
   const recognitionRef = useRef(null)
+  const abortControllerRef = useRef(null)
 
-  // Auto scroll to bottom
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  // Auto scroll to bottom cleanly without jitter during token streaming
+  const scrollToBottom = (behavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior })
   }
 
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => {
         inputRef.current?.focus()
-        scrollToBottom()
-      }, 150)
+        scrollToBottom('auto')
+      }, 120)
     }
-  }, [isOpen, messages])
+  }, [isOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    scrollToBottom(loading ? 'auto' : 'smooth')
+  }, [messages.length, loading])
+
+  // Auto-resize multi-line prompt textarea cleanly
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(128, Math.max(40, el.scrollHeight))}px`
+  }, [input])
 
   // Load chat history (localStorage immediate + /api/v1/chat/history cloud sync)
   useEffect(() => {
@@ -236,10 +247,11 @@ export const AIChatDrawer = ({
     }
   }, [isOpen])
 
-  // Cleanup on unmount — prevent audio/mic leaking after component is destroyed
+  // Cleanup on unmount — prevent audio/mic/stream leaking after component is destroyed
   useEffect(() => () => {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
     recognitionRef.current?.stop()
+    abortControllerRef.current?.abort()
   }, [])
 
   // Speech Recognition (Voice Input)
@@ -295,6 +307,22 @@ export const AIChatDrawer = ({
     reader.readAsDataURL(f)
   }
 
+  const findTaskMatch = (data = {}) => {
+    const needle = (data.taskTitle || '').trim().toLowerCase()
+    return (
+      tasks.find(t => t.id === data.taskId || t.title?.toLowerCase() === needle) ||
+      (needle ? tasks.find(t => t.title?.toLowerCase().includes(needle)) : null)
+    )
+  }
+
+  const findSkillMatch = (data = {}) => {
+    const needle = (data.skillName || '').trim().toLowerCase()
+    return (
+      skills.find(s => s.id === data.skillId || s.name?.toLowerCase() === needle || s.title?.toLowerCase() === needle) ||
+      (needle ? skills.find(s => (s.name || s.title || '').toLowerCase().includes(needle)) : null)
+    )
+  }
+
   // Handle action execution with Human Approval
   const executeApprovedActions = async (msgId, actionsToRun) => {
     if (!Array.isArray(actionsToRun) || actionsToRun.length === 0) return
@@ -317,40 +345,48 @@ export const AIChatDrawer = ({
             details: `${act.data.priority || 'MEDIUM'} Priority${act.data.estimated_minutes ? ` • ${act.data.estimated_minutes}m ETD` : ''} • ${act.data.status === 'IN_PROGRESS' ? 'Current' : 'To Do'}`
           })
         } else if (act.type === 'UPDATE_TASK_STATUS') {
-          const targetTask = tasks.find(t => t.id === act.data.taskId || t.title?.toLowerCase() === act.data.taskTitle?.toLowerCase())
+          const targetTask = findTaskMatch(act.data)
           if (targetTask) {
             await moveToStatus(targetTask.id, act.data.status || 'IN_PROGRESS')
             executed.push({
               type: 'UPDATE_TASK_STATUS',
               label: `Moved "${targetTask.title}" to ${act.data.status === 'COMPLETED' ? 'Past' : act.data.status === 'IN_PROGRESS' ? 'Current' : 'To Do'}`
             })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped status update: task "${act.data?.taskTitle || 'unknown'}" not found` })
           }
         } else if (act.type === 'UPDATE_TASK_PRIORITY') {
-          const targetTask = tasks.find(t => t.id === act.data.taskId || t.title?.toLowerCase() === act.data.taskTitle?.toLowerCase())
+          const targetTask = findTaskMatch(act.data)
           if (targetTask) {
             await setTaskPriority(targetTask.id, act.data.priority || 'HIGH')
             executed.push({
               type: 'UPDATE_TASK_PRIORITY',
               label: `Updated "${targetTask.title}" priority to ${act.data.priority}`
             })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped priority update: task "${act.data?.taskTitle || 'unknown'}" not found` })
           }
         } else if (act.type === 'DELETE_TASK') {
-          const targetTask = tasks.find(t => t.id === act.data.taskId || t.title?.toLowerCase() === act.data.taskTitle?.toLowerCase())
+          const targetTask = findTaskMatch(act.data)
           if (targetTask) {
             await deleteTask(targetTask.id)
             executed.push({
               type: 'DELETE_TASK',
               label: `Deleted task: "${targetTask.title}"`
             })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped delete: task "${act.data?.taskTitle || 'unknown'}" not found` })
           }
         } else if (act.type === 'UPDATE_SKILL_PROGRESS') {
-          const targetSkill = skills.find(s => s.id === act.data.skillId || s.name?.toLowerCase() === act.data.skillName?.toLowerCase() || s.title?.toLowerCase() === act.data.skillName?.toLowerCase())
+          const targetSkill = findSkillMatch(act.data)
           if (targetSkill) {
             await updateSkill(targetSkill.id, { progress: Math.min(100, Math.max(0, act.data.progress || 0)) })
             executed.push({
               type: 'UPDATE_SKILL_PROGRESS',
               label: `Updated "${targetSkill.name || targetSkill.title}" progress to ${act.data.progress}%`
             })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped skill update: "${act.data?.skillName || 'unknown'}" not tracked yet` })
           }
         } else if (act.type === 'CREATE_SKILL' && act.data?.title) {
           await createSkill({
@@ -367,10 +403,7 @@ export const AIChatDrawer = ({
             label: `Added Skill to Portfolio: "${act.data.title}"`
           })
         } else if (act.type === 'UPDATE_SKILL_SUBSKILLS' && act.data?.skillName) {
-          const targetSkill = skills.find(s =>
-            s.name?.toLowerCase() === act.data.skillName?.toLowerCase() ||
-            s.title?.toLowerCase() === act.data.skillName?.toLowerCase()
-          )
+          const targetSkill = findSkillMatch(act.data)
           if (targetSkill) {
             const existing = (targetSkill.subskills || []).map((item, idx) => ({
               id: item.id || `${targetSkill.id}-${idx}`,
@@ -393,6 +426,8 @@ export const AIChatDrawer = ({
               label: `Updated subskills for "${targetSkill.name || targetSkill.title}"`,
               details: `${merged.filter(s => s.done).length}/${merged.length} completed`,
             })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped subskills: skill "${act.data?.skillName}" not tracked yet` })
           }
         } else if (act.type === 'CREATE_GOAL' && act.data?.title) {
           await addGoal({
@@ -408,14 +443,76 @@ export const AIChatDrawer = ({
         } else if (act.type === 'UPSERT_VAULT_NOTE' && act.data?.filePath) {
           await v1Api.saveVaultNote(act.data.filePath, act.data.content || '')
           v1Api.listVaultNotes().then(n => setVaultNotes(Array.isArray(n) ? n : [])).catch(() => {})
+          window.dispatchEvent(new CustomEvent('levelup:vault-updated'))
           executed.push({
             type: 'UPSERT_VAULT_NOTE',
             label: `Saved Vault Note: "${act.data.filePath}"`,
             details: 'Synced to Cloud Vault & Graph',
           })
+        } else if (act.type === 'UPDATE_ROADMAP_PHASE') {
+          if (!roadmap?.id) {
+            executed.push({ type: 'SKIPPED', label: 'No active roadmap found to update phase' })
+          } else {
+            const phases = roadmap.phases || []
+            const needle = (act.data?.phaseTitle || '').trim().toLowerCase()
+            const matched = typeof act.data?.phaseIndex === 'number'
+              ? phases.find(p => p.phase_index === act.data.phaseIndex)
+              : phases.find(p => (p.title || '').toLowerCase().includes(needle))
+            const idx = matched ? matched.phase_index : act.data?.phaseIndex
+            if (typeof idx === 'number') {
+              await v1Api.updateRoadmapPhase(roadmap.id, idx, act.data?.status || 'COMPLETED')
+              await refreshRoadmap?.()
+              executed.push({
+                type: 'UPDATE_ROADMAP_PHASE',
+                label: `Updated phase "${matched?.title || `#${idx + 1}`}" to ${act.data?.status || 'COMPLETED'}`,
+              })
+            } else {
+              executed.push({ type: 'SKIPPED', label: `Skipped: roadmap phase "${act.data?.phaseTitle || ''}" not found` })
+            }
+          }
+        } else if (act.type === 'EXTRACT_NOTE_TASKS') {
+          const needle = (act.data?.notePathOrTitle || '').trim().toLowerCase()
+          const targetNote = vaultNotes.find(n =>
+            n.file_path?.toLowerCase() === needle ||
+            n.title?.toLowerCase() === needle ||
+            (needle && (n.file_path?.toLowerCase().includes(needle) || n.title?.toLowerCase().includes(needle)))
+          )
+          if (targetNote) {
+            const res = await v1Api.extractNoteTasks(targetNote.id)
+            await refreshTasks?.()
+            executed.push({
+              type: 'EXTRACT_NOTE_TASKS',
+              label: `Extracted ${res?.created_count || 0} task(s) from "${targetNote.title}"`,
+              details: 'Added to Kanban Tasks board',
+            })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped extract: note "${act.data?.notePathOrTitle || ''}" not found` })
+          }
+        } else if (act.type === 'LINK_RELATED_NOTES') {
+          const needle = (act.data?.notePathOrTitle || '').trim().toLowerCase()
+          const targetNote = vaultNotes.find(n =>
+            n.file_path?.toLowerCase() === needle ||
+            n.title?.toLowerCase() === needle ||
+            (needle && (n.file_path?.toLowerCase().includes(needle) || n.title?.toLowerCase().includes(needle)))
+          )
+          if (targetNote) {
+            const res = await v1Api.linkRelatedNotes(targetNote.id)
+            window.dispatchEvent(new CustomEvent('levelup:vault-updated'))
+            executed.push({
+              type: 'LINK_RELATED_NOTES',
+              label: `Linked ${res?.added_links?.length || 0} related note(s) to "${targetNote.title}"`,
+            })
+          } else {
+            executed.push({ type: 'SKIPPED', label: `Skipped auto-link: note "${act.data?.notePathOrTitle || ''}" not found` })
+          }
         }
       } catch (err) {
         console.warn('Action execution error:', err)
+        executed.push({
+          type: 'SKIPPED',
+          label: `Failed action (${act.type})`,
+          details: err?.response?.data?.detail || err?.message || 'Try again',
+        })
       }
     }
 
@@ -435,7 +532,15 @@ export const AIChatDrawer = ({
   const dismissPendingActions = (msgId) => {
     setMessages(prev => prev.map(m => {
       if (m.id === msgId) {
-        return { ...m, pendingActions: [] }
+        const count = m.pendingActions?.length || 0
+        const dismissedNote = count > 0
+          ? [{ type: 'DISMISSED', label: `Dismissed ${count} proposed change${count === 1 ? '' : 's'} — not saved` }]
+          : []
+        return {
+          ...m,
+          pendingActions: [],
+          actionsExecuted: [...(m.actionsExecuted || []), ...dismissedNote],
+        }
       }
       return m
     }))
@@ -466,7 +571,11 @@ export const AIChatDrawer = ({
         : null,
       trackedSkills: skills.map(s => ({ id: s.id, name: s.name || s.title, progress: s.progress, status: s.status })),
       tasks: tasks.map(t => ({ id: t.id, title: t.title, priority: t.priority, status: t.status, deadline: t.deadline })),
-      activeRoadmap: roadmap ? { title: roadmap.title, phasesCount: roadmap.phases?.length } : null,
+      activeRoadmap: roadmap ? {
+        id: roadmap.id,
+        title: roadmap.title,
+        phases: (roadmap.phases || []).slice(0, 8).map(p => ({ index: p.phase_index, title: p.title, status: p.status })),
+      } : null,
       vaultNotes: includePageContext
         ? vaultNotes.slice(0, 6).map(n => ({
             id: n.id,
@@ -486,6 +595,9 @@ export const AIChatDrawer = ({
     const streamingActions = []
     let streamingText = ''
 
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
     // Add a placeholder message for streaming
     setMessages(prev => [...prev, {
       id: streamingMsgId,
@@ -499,6 +611,7 @@ export const AIChatDrawer = ({
 
     try {
       await streamChatMessage(payload, {
+        signal: controller.signal,
         onToken: (token) => {
           streamingText += token
           setMessages(prev => prev.map(m =>
@@ -511,10 +624,11 @@ export const AIChatDrawer = ({
         onDone: (event) => {
           const allActions = (event.actions && event.actions.length > 0) ? event.actions : streamingActions
           const followUps = event.suggestedFollowUps || []
+          const fallbackStop = event.aborted ? (streamingText || '*(Stopped)*') : 'Here is what I found for you!'
           setMessages(prev => {
             const updated = prev.map(m =>
               m.id === streamingMsgId
-                ? { ...m, content: streamingText || 'Here is what I found for you!', pendingActions: allActions, suggestedFollowUps: followUps, isStreaming: false }
+                ? { ...m, content: streamingText || fallbackStop, pendingActions: allActions, suggestedFollowUps: followUps, isStreaming: false }
                 : m
             )
             const uid = getEffectiveUser()?.uid
@@ -533,9 +647,17 @@ export const AIChatDrawer = ({
             }
             return updated
           })
-          if (streamingText) speakText(streamingText)
+          if (!event.aborted && streamingText) speakText(streamingText)
         },
-        onError: async () => {
+        onError: async (streamErr) => {
+          if (streamErr?.message?.includes('HTTP 429')) {
+            setMessages(prev => prev.map(m =>
+              m.id === streamingMsgId
+                ? { ...m, content: 'Rate limit reached briefly. Wait a few seconds and try again.', suggestedFollowUps: ['Retry'], isStreaming: false }
+                : m
+            ))
+            return
+          }
           // Fallback to non-streaming endpoint
           try {
             const response = await sendChatMessage(payload)
@@ -573,8 +695,20 @@ export const AIChatDrawer = ({
           : m
       ))
     } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null
       setLoading(false)
     }
+  }
+
+  const handleStopStreaming = () => {
+    abortControllerRef.current?.abort()
+  }
+
+  const handleCopyMessage = (id, text) => {
+    if (!text) return
+    navigator.clipboard?.writeText(text).catch(() => {})
+    setCopiedId(id)
+    setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800)
   }
 
   const handleResetChat = () => {
@@ -583,8 +717,8 @@ export const AIChatDrawer = ({
       {
         id: 'welcome_reset',
         role: 'assistant',
-        content: `🔄 Conversation reset. Still docked alongside **${pageMeta.label}** — what should we tackle next?`,
-        suggestedFollowUps: pageMeta.prompts.slice(0, 3).map(p => p.prompt),
+        content: `Conversation cleared. Docked alongside **${pageMeta.label}** — what would you like to work on next?`,
+        suggestedFollowUps: [],
         pendingActions: [],
         actionsExecuted: []
       }
@@ -603,7 +737,7 @@ export const AIChatDrawer = ({
     e.preventDefault()
     const startX = e.touches ? e.touches[0].clientX : e.clientX
     const startWidth = panelWidth
-    const maxAllowed = Math.max(440, Math.min(820, window.innerWidth - 340))
+    const maxAllowed = Math.max(420, Math.min(680, window.innerWidth - 620))
 
     onResizingChange?.(true)
     document.body.style.userSelect = 'none'
@@ -634,13 +768,13 @@ export const AIChatDrawer = ({
 
   const toggleWideMode = () => {
     if (!onPanelWidthChange) return
-    const maxAllowed = typeof window !== 'undefined' ? Math.max(440, Math.min(640, window.innerWidth - 360)) : 600
-    onPanelWidthChange(panelWidth >= 520 ? 400 : maxAllowed)
+    const maxAllowed = typeof window !== 'undefined' ? Math.max(440, Math.min(540, window.innerWidth - 680)) : 520
+    onPanelWidthChange(panelWidth >= 480 ? 400 : maxAllowed)
   }
 
   if (!isOpen) return null
 
-  const isWide = panelWidth >= 520
+  const isWide = panelWidth >= 480
 
   return (
     <>
@@ -721,16 +855,11 @@ export const AIChatDrawer = ({
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 id="ai-chat-title" className="text-sm font-bold text-foreground truncate">
-                  LevelUP Gemini
-                </h2>
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
-                  {dockSide === 'left' ? 'Left' : 'Right'}
-                </span>
-              </div>
+              <h2 id="ai-chat-title" className="text-sm font-bold text-foreground truncate">
+                LevelUP Copilot
+              </h2>
               <p className="text-[11px] text-muted-foreground truncate">
-                Drag edge to resize • Ctrl + /
+                {includePageContext ? `${pageMeta.label} • ${vaultNotes.length} notes · ${tasks.length} tasks` : 'Private chat'}
               </p>
             </div>
           </div>
@@ -798,13 +927,13 @@ export const AIChatDrawer = ({
           </div>
         </div>
 
-        {/* Chrome-style Live Page Context Bar */}
-        <div className="px-4 py-2 border-b border-border/80 bg-secondary/40 flex items-center justify-between gap-2 shrink-0">
+        {/* Context Toggle Bar */}
+        <div className="px-4 py-1.5 border-b border-border/70 bg-secondary/30 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIncludePageContext(prev => !prev)}
-            title={includePageContext ? 'Click to stop sharing current page & vault notes' : 'Click to share current page & vault notes'}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+            title={includePageContext ? 'Click to turn off workspace context sharing' : 'Click to share tasks, skills & Vault notes'}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all ${
               includePageContext
                 ? 'bg-card text-foreground border-border shadow-2xs hover:border-orange-500/40'
                 : 'bg-transparent text-muted-foreground border-border/60 hover:text-foreground'
@@ -812,21 +941,19 @@ export const AIChatDrawer = ({
           >
             {includePageContext ? (
               <>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 <Globe className="w-3 h-3 text-orange-500" />
-                <span>Sharing: {pageMeta.label}</span>
+                <span>Workspace Context: On</span>
               </>
             ) : (
               <>
                 <EyeOff className="w-3 h-3" />
-                <span>Page context off</span>
+                <span>Workspace Context: Off</span>
               </>
             )}
           </button>
 
-          <span className="text-[10px] font-mono text-muted-foreground truncate">
-            {includePageContext ? `${vaultNotes.length} notes · ${tasks.length} tasks` : 'Private chat'}
-          </span>
+          <span className="text-[10px] text-muted-foreground hidden sm:inline">Ctrl + /</span>
         </div>
 
         {/* Live Speaking Indicator Banner */}
@@ -867,12 +994,23 @@ export const AIChatDrawer = ({
 
                   {/* Bubble Content */}
                   <div
-                    className={`rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                    className={`group relative rounded-2xl px-4 py-3 text-xs leading-relaxed ${
                       isUser
                         ? 'bg-orange-600 text-white font-medium rounded-tr-xs shadow-2xs'
                         : 'bg-card border border-border text-foreground shadow-2xs rounded-tl-xs'
                     }`}
                   >
+                    {!isUser && !msg.isStreaming && msg.content && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(msg.id, msg.content)}
+                        title="Copy reply"
+                        aria-label="Copy reply"
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute top-2 right-2 p-1 rounded-lg bg-secondary/80 hover:bg-secondary text-muted-foreground hover:text-foreground transition-opacity"
+                      >
+                        {copiedId === msg.id ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    )}
                     {isUser ? (
                       <div className="whitespace-pre-wrap font-sans">
                         {msg.content}
@@ -911,6 +1049,9 @@ export const AIChatDrawer = ({
                                  act.type === 'UPSERT_VAULT_NOTE' ? `📝 Vault Note: ${act.data?.filePath}` :
                                  act.type === 'UPDATE_TASK_STATUS' ? `🔄 Move: ${act.data?.taskTitle} → ${act.data?.status}` :
                                  act.type === 'UPDATE_TASK_PRIORITY' ? `⚡ Priority: ${act.data?.taskTitle} → ${act.data?.priority}` :
+                                 act.type === 'UPDATE_ROADMAP_PHASE' ? `🧭 Roadmap Phase: ${act.data?.phaseTitle || `#${(act.data?.phaseIndex ?? 0) + 1}`} → ${act.data?.status}` :
+                                 act.type === 'EXTRACT_NOTE_TASKS' ? `📋 Extract Tasks: ${act.data?.notePathOrTitle}` :
+                                 act.type === 'LINK_RELATED_NOTES' ? `🔗 Auto-Link Note: ${act.data?.notePathOrTitle}` :
                                  act.type === 'DELETE_TASK' ? `🗑️ Delete Task: ${act.data?.taskTitle}` :
                                  act.data?.title || 'Proposed Change'}
                               </span>
@@ -945,35 +1086,32 @@ export const AIChatDrawer = ({
                   {/* Actions Executed Banner */}
                   {msg.actionsExecuted && msg.actionsExecuted.length > 0 && (
                     <div className="space-y-1.5 pt-1">
-                      {msg.actionsExecuted.map((act, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[11px]"
-                        >
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <div>
-                            <div className="font-bold">{act.label}</div>
-                            {act.details && <div className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80">{act.details}</div>}
+                      {msg.actionsExecuted.map((act, i) => {
+                        const skipped = act.type === 'SKIPPED'
+                        const dismissed = act.type === 'DISMISSED'
+                        return (
+                          <div
+                            key={i}
+                            className={`flex items-center gap-2 p-2.5 rounded-2xl text-[11px] border ${
+                              dismissed
+                                ? 'bg-secondary/60 border-border text-muted-foreground'
+                                : skipped
+                                  ? 'bg-amber-500/10 border-amber-500/20 text-amber-800 dark:text-amber-300'
+                                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                            }`}
+                          >
+                            {dismissed ? (
+                              <X className="w-4 h-4 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <CheckCircle2 className={`w-4 h-4 shrink-0 ${skipped ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                            )}
+                            <div>
+                              <div className={dismissed ? 'font-medium' : 'font-bold'}>{act.label}</div>
+                              {act.details && <div className="text-[10px] opacity-80">{act.details}</div>}
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Suggested Follow-Ups */}
-                  {msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {msg.suggestedFollowUps.map((chip, idx) => (
-                        <button
-                          key={idx}
-                          disabled={loading}
-                          onClick={() => handleSendMessage(chip)}
-                          className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-card text-foreground border border-border hover:border-orange-500/50 hover:text-orange-600 dark:hover:text-orange-400 transition-all text-left flex items-center gap-1 shadow-2xs"
-                        >
-                          <span>{chip}</span>
-                          <ChevronRight className="w-3 h-3 text-muted-foreground" />
-                        </button>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -1002,11 +1140,11 @@ export const AIChatDrawer = ({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Page-Aware Starter Prompts */}
+        {/* Page-Aware Starter Prompts (initial state only) */}
         {messages.length === 1 && (
           <div className="px-4 py-2.5 border-t border-border bg-card/80">
             <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-              {pageMeta.label} Suggestions
+              Quick Starters for {pageMeta.label}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {pageMeta.prompts.map((item, i) => (
@@ -1019,22 +1157,6 @@ export const AIChatDrawer = ({
                 </button>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* Always-handy Quick Page Action Strip once chat is active */}
-        {messages.length > 1 && includePageContext && (
-          <div className="px-4 pt-2 pb-1 border-t border-border/70 bg-card/60 flex flex-wrap items-center gap-1.5">
-            {pageMeta.prompts.slice(0, 3).map((item, i) => (
-              <button
-                key={i}
-                disabled={loading}
-                onClick={() => handleSendMessage(item.prompt)}
-                className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-secondary/70 border border-border hover:border-orange-500/50 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
-              >
-                {item.label}
-              </button>
-            ))}
           </div>
         )}
 
@@ -1114,26 +1236,44 @@ export const AIChatDrawer = ({
               <Mic className="w-4 h-4" />
             </button>
 
-            <input
+            <textarea
               ref={inputRef}
               id="ai-chat-prompt-input"
               name="prompt"
-              type="text"
-              placeholder={isRecording ? 'Listening...' : `Ask Gemini about ${pageMeta.label}...`}
+              rows={1}
+              placeholder={isRecording ? 'Listening...' : `Ask Copilot about ${pageMeta.label}...`}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  handleSendMessage()
+                }
+              }}
               disabled={loading}
-              className="flex-1 input-base py-2.5 text-xs font-medium rounded-2xl"
+              className="flex-1 input-base py-2.5 px-3 text-xs font-medium rounded-2xl resize-none overflow-y-auto max-h-32 leading-relaxed"
             />
 
-            <button
-              type="submit"
-              disabled={(!input.trim() && !imageAttachment) || loading}
-              className="py-2.5 px-4 rounded-2xl shrink-0 inline-flex items-center justify-center gap-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold transition-all shadow-xs disabled:opacity-40"
-              aria-label="Send message"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
+            {loading ? (
+              <button
+                type="button"
+                onClick={handleStopStreaming}
+                title="Stop generating"
+                aria-label="Stop generating"
+                className="py-2.5 px-4 rounded-2xl shrink-0 inline-flex items-center justify-center gap-1.5 bg-secondary hover:bg-destructive/15 text-foreground hover:text-destructive border border-border font-bold transition-all"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim() && !imageAttachment}
+                className="py-2.5 px-4 rounded-2xl shrink-0 inline-flex items-center justify-center gap-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold transition-all shadow-xs disabled:opacity-40"
+                aria-label="Send message"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            )}
           </form>
         </div>
       </motion.aside>

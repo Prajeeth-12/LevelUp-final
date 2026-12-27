@@ -73,18 +73,23 @@ const renderInlineText = (text) => {
     } else if (token.startsWith('[') && token.includes('](')) {
       const labelMatch = token.match(/\[([^\]]+)\]\(([^)]+)\)/)
       if (labelMatch) {
-        parts.push(
-          <a
-            key={match.index}
-            href={labelMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-orange-600 dark:text-orange-400 underline font-semibold inline-flex items-center gap-0.5"
-          >
-            {labelMatch[1]}
-            <ExternalLink className="w-2.5 h-2.5 inline" />
-          </a>
-        )
+        const safeHref = /^(https?:\/\/|\/)/i.test(labelMatch[2].trim()) ? labelMatch[2].trim() : null
+        if (safeHref) {
+          parts.push(
+            <a
+              key={match.index}
+              href={safeHref}
+              target={safeHref.startsWith('/') ? undefined : '_blank'}
+              rel={safeHref.startsWith('/') ? undefined : 'noopener noreferrer'}
+              className="text-orange-600 dark:text-orange-400 underline font-semibold inline-flex items-center gap-0.5"
+            >
+              {labelMatch[1]}
+              <ExternalLink className="w-2.5 h-2.5 inline" />
+            </a>
+          )
+        } else {
+          parts.push(labelMatch[1])
+        }
       }
     }
 
@@ -206,12 +211,12 @@ export const ChatMessageRenderer = ({ content }) => {
               elements.push(
                 <ol key={`ol-${elements.length}`} className="my-1.5 space-y-1.5 pl-1">
                   {currentList.map((item, li) => (
-                    <li key={li} className="flex items-start gap-2">
+                    <li key={li} className={`flex items-start gap-2 ${item.nested ? 'pl-4' : ''}`}>
                       <span className="w-4 h-4 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 border border-orange-500/20">
                         {li + 1}
                       </span>
                       <div className="flex-1 min-w-0">
-                        {renderInlineText(item)}
+                        {renderInlineText(item.text)}
                       </div>
                     </li>
                   ))}
@@ -221,10 +226,10 @@ export const ChatMessageRenderer = ({ content }) => {
               elements.push(
                 <ul key={`ul-${elements.length}`} className="my-1.5 space-y-1 pl-1">
                   {currentList.map((item, li) => (
-                    <li key={li} className="flex items-start gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0 mt-1.5" />
+                    <li key={li} className={`flex items-start gap-2 ${item.nested ? 'pl-4' : ''}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${item.nested ? 'bg-muted-foreground/60' : 'bg-orange-500'}`} />
                       <div className="flex-1 min-w-0">
-                        {renderInlineText(item)}
+                        {renderInlineText(item.text)}
                       </div>
                     </li>
                   ))}
@@ -237,10 +242,19 @@ export const ChatMessageRenderer = ({ content }) => {
         }
 
         for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].trim()
+          const rawLine = lines[i]
+          const indent = rawLine.match(/^\s*/)?.[0]?.length || 0
+          const line = rawLine.trim()
           if (!line) {
             flushList()
             flushTable()
+            continue
+          }
+
+          if (/^[-*_]{3,}$/.test(line)) {
+            flushList()
+            flushTable()
+            elements.push(<hr key={`hr-${i}`} className="my-2 border-border/70" />)
             continue
           }
 
@@ -257,7 +271,7 @@ export const ChatMessageRenderer = ({ content }) => {
           if (orderedMatch) {
             if (listType !== 'ordered') flushList()
             listType = 'ordered'
-            currentList.push(orderedMatch[2])
+            currentList.push({ text: orderedMatch[2], nested: indent >= 2 })
             continue
           }
 
@@ -266,15 +280,26 @@ export const ChatMessageRenderer = ({ content }) => {
           if (unorderedMatch) {
             if (listType !== 'unordered') flushList()
             listType = 'unordered'
-            currentList.push(unorderedMatch[1])
+            currentList.push({ text: unorderedMatch[1], nested: indent >= 2 })
             continue
           }
 
           // Not a list item
           flushList()
 
-          // Check headings
-          if (line.startsWith('### ')) {
+          if (line.startsWith('> ')) {
+            elements.push(
+              <blockquote key={`bq-${i}`} className="my-1.5 pl-3 border-l-2 border-orange-500/60 text-foreground/85 italic">
+                {renderInlineText(line.slice(2))}
+              </blockquote>
+            )
+          } else if (line.startsWith('#### ')) {
+            elements.push(
+              <h5 key={`h4-${i}`} className="font-bold text-xs text-foreground mt-2 mb-0.5">
+                {renderInlineText(line.replace(/^####\s+/, ''))}
+              </h5>
+            )
+          } else if (line.startsWith('### ')) {
             elements.push(
               <h4 key={`h3-${i}`} className="font-bold text-sm text-foreground mt-2 mb-1">
                 {renderInlineText(line.replace(/^###\s+/, ''))}

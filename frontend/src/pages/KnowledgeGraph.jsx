@@ -8,20 +8,11 @@ const KnowledgeGraph = () => {
   const navigate = useNavigate()
 
   return (
-    <AppShell>
-      <div className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-5 max-w-[1600px] mx-auto w-full animate-fade-slide-in space-y-3">
-        <header className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-            Knowledge <span className="layrs-editorial text-orange-600 dark:text-orange-400">Graph</span> &amp; Vault
-          </h1>
-          <p className="hidden sm:block text-xs text-muted-foreground">
-            Linked study folders, markdown notes, and skills.
-          </p>
-        </header>
-
+    <AppShell fullBleed>
+      <div className="flex-1 min-h-0 flex flex-col w-full h-[calc(100vh-var(--topbar-h))] animate-fade-in">
         <Suspense
           fallback={
-            <div className="h-[calc(100vh-14.5rem)] min-h-[460px] skeleton rounded-3xl" />
+            <div className="flex-1 m-4 skeleton rounded-2xl" />
           }
         >
           <KnowledgeGraphPanel onOpenSkill={(skillId) => navigate(`/skills/${skillId}`)} />

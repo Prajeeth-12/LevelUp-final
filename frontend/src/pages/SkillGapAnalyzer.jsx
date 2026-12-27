@@ -381,7 +381,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
   const Shell = embedded ? React.Fragment : AppShell
   return (
     <Shell>
-      <div className={`page-container space-y-6 sm:space-y-7 animate-fade-slide-in ${embedded ? '!pt-5' : ''}`}>
+      <div className={`page-container space-y-5 sm:space-y-6 animate-fade-slide-in ${embedded ? '!pt-3 sm:!pt-4' : ''}`}>
         
         {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">

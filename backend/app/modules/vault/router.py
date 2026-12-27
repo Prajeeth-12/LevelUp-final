@@ -73,10 +73,11 @@ async def list_vault_notes(
 @router.get("/search")
 async def search_vault_notes(
     q: str = Query(..., min_length=1),
+    tag: Optional[str] = Query(default=None),
     user: AuthUser = Depends(get_current_user),
     uow: UnitOfWork = Depends(get_uow),
 ):
-    return [_serialize_note_summary(n) for n in uow.vault.search(user.uid, q)]
+    return [_serialize_note_summary(n) for n in uow.vault.search(user.uid, q, tag=tag)]
 
 
 @router.get("/export")

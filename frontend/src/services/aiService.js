@@ -19,7 +19,7 @@ export const runOnboarding = (payload) => post('/api/ai/onboard', payload)
 export const sendChatMessage = (payload) => post('/api/ai/chat', payload)
 export const autoOrganizeTasks = (payload) => post('/api/ai/auto-organize-tasks', payload)
 
-export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, onError }) => {
+export const streamChatMessage = async (payload, { signal, onToken, onToolCall, onDone, onError }) => {
   const baseUrl = getApiBaseUrl()
   const headers = { 'Content-Type': 'application/json', ...(await getAuthHeaders()) }
 
@@ -28,6 +28,7 @@ export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, 
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
+      signal,
     })
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -35,6 +36,7 @@ export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, 
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+    let sawDone = false
 
     while (true) {
       const { done, value } = await reader.read()
@@ -50,11 +52,20 @@ export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, 
           const event = JSON.parse(line.slice(6))
           if (event.type === 'token' && onToken) onToken(event.content)
           else if (event.type === 'tool_call' && onToolCall) onToolCall(event.action)
-          else if (event.type === 'done' && onDone) onDone(event)
+          else if (event.type === 'done') {
+            sawDone = true
+            if (onDone) onDone(event)
+          }
         } catch {}
       }
     }
+
+    if (!sawDone && onDone) onDone({ actions: [], suggestedFollowUps: [] })
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      if (onDone) onDone({ aborted: true, actions: [], suggestedFollowUps: [] })
+      return
+    }
     if (onError) onError(err)
   }
 }

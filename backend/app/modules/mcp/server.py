@@ -70,7 +70,8 @@ class ListNotesInput(BaseModel):
 
 class SearchNotesInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    query: str = Field(..., min_length=1, max_length=200, description="Keyword or concept to search in Vault notes")
+    query: str = Field(..., min_length=1, max_length=200, description="Keywords, question, or #tag to search across Vault notes")
+    tag: str = Field(default="", description="Optional tag filter without #, e.g. 'caching' or 'dsa'")
     limit: int = Field(default=10, ge=1, le=30, description="Max matching notes to return")
 
 
@@ -159,10 +160,10 @@ async def levelup_list_notes(params: ListNotesInput) -> str:
     annotations={"title": "Search Vault Notes", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
 )
 async def levelup_search_notes(params: SearchNotesInput) -> str:
-    """Search the user's Cloud Vault notes by title or excerpt keywords."""
+    """Search Cloud Vault notes using tokenized keywords, title/link relevance, and optional #tag filtering."""
     uid = _active_user_id()
     async with UnitOfWork(db_core.SessionLocal) as uow:
-        matches = uow.vault.search(uid, params.query, limit=params.limit)
+        matches = uow.vault.search(uid, params.query, limit=params.limit, tag=params.tag or None)
         return json.dumps({
             "query": params.query,
             "matches": [

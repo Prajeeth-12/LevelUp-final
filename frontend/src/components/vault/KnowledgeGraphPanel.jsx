@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FileText, MoreVertical, Network, Plus } from 'lucide-react'
+import { Brain, CheckCircle2, FileText, Loader2, MoreVertical, Network, Plus, X } from 'lucide-react'
 import { v1Api } from '../../services/v1Api'
 import { resolveAssetUrl } from '../../services/httpClient'
 import { useToast } from '../../contexts/ToastContext'
@@ -8,12 +8,6 @@ import { useTasks } from '../../contexts/TaskContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import VaultGraphCanvas from './VaultGraphCanvas'
 import VaultNoteWorkspace from './VaultNoteWorkspace'
-
-const GRAPH_MODES = [
-  { id: 'all', label: 'All Knowledge' },
-  { id: 'skills', label: 'Skills & Roadmap' },
-  { id: 'vault', label: 'Vault Notes' },
-]
 
 const NOTE_TEMPLATES = [
   {
@@ -55,9 +49,9 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const imageUploadRef = useRef(null)
   const editorRef = useRef(null)
   const moreRef = useRef(null)
+  const lastNoteIdRef = useRef(null)
 
   const [workspaceTab, setWorkspaceTab] = useState('graph')
-  const [graphMode, setGraphMode] = useState('all')
   const [graphData, setGraphData] = useState({ nodes: [], links: [] })
   const [notes, setNotes] = useState([])
   const [search, setSearch] = useState('')
@@ -71,10 +65,24 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const [busy, setBusy] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [dims, setDims] = useState({ width: 900, height: 540 })
+  const [graphSearch, setGraphSearch] = useState('')
+  const [visibleTypes, setVisibleTypes] = useState({
+    note: true,
+    tag: true,
+    task: true,
+    skill: true,
+    roadmap: true,
+  })
+  const [showOrphans, setShowOrphans] = useState(true)
+  const [localFocusId, setLocalFocusId] = useState(null)
+  const [quizOpen, setQuizOpen] = useState(false)
+  const [quizBusy, setQuizBusy] = useState(false)
+  const [quizData, setQuizData] = useState(null)
+  const [quizAnswers, setQuizAnswers] = useState({})
 
-  const loadData = async (nextMode = graphMode) => {
+  const loadData = async () => {
     try {
-      const [g, n] = await Promise.all([v1Api.getGraph(nextMode), v1Api.listVaultNotes()])
+      const [g, n] = await Promise.all([v1Api.getGraph('all'), v1Api.listVaultNotes()])
       setGraphData({
         nodes: (g.nodes || []).map((node) => ({ ...node })),
         links: (g.links || []).map((link) => ({ ...link })),
@@ -86,8 +94,11 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   }
 
   useEffect(() => {
-    loadData(graphMode)
-  }, [graphMode])
+    loadData()
+    const onVaultUpdated = () => { loadData() }
+    window.addEventListener('levelup:vault-updated', onVaultUpdated)
+    return () => window.removeEventListener('levelup:vault-updated', onVaultUpdated)
+  }, [])
 
   useEffect(() => {
     if (!moreOpen) return
@@ -101,6 +112,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const openNoteById = async (noteId, switchToNotes = false) => {
     try {
       const detail = await v1Api.getVaultNote(noteId)
+      lastNoteIdRef.current = detail.id
       setActiveNote(detail)
       setDraftPath(detail.file_path)
       setDraftContent(detail.content || '')
@@ -113,6 +125,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   }
 
   const startNewNoteInFolder = (folderPath, topicTitle = '') => {
+    if (activeNote?.id) lastNoteIdRef.current = activeNote.id
     const cleanFolder = (folderPath || 'Study').replace(/^\/+|\/+$/g, '')
     const count = notes.filter((n) => (n.file_path || '').startsWith(`${cleanFolder}/`)).length + 1
     const baseTitle = topicTitle ? `${topicTitle} — Note ${count}` : `Note ${count}`
@@ -125,6 +138,12 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   }
 
   useEffect(() => {
+    const noteParam = searchParams.get('note')
+    if (noteParam) {
+      openNoteById(noteParam, true)
+      setSearchParams({}, { replace: true })
+      return
+    }
     const folderParam = searchParams.get('folder')
     const taskIdParam = searchParams.get('taskId')
     if (!folderParam) return
@@ -182,7 +201,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     try {
       const saved = await v1Api.saveVaultNote(draftPath.trim(), draftContent, cleanSource)
       toast?.success?.('Note saved to cloud vault')
-      await loadData(graphMode)
+      await loadData()
       if (saved?.id) await openNoteById(saved.id, true)
       if (editorView === 'edit') setEditorView('preview')
     } catch (err) {
@@ -257,6 +276,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       openNoteById(match.id, true)
       return
     }
+    if (activeNote?.id) lastNoteIdRef.current = activeNote.id
     setWorkspaceTab('notes')
     setActiveNote({ id: null, title: targetName, backlinks: [], tags: [] })
     setDraftPath(`Notes/${targetName.replace(/[^a-zA-Z0-9/_-]+/g, '_')}.md`)
@@ -284,7 +304,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       const count = res?.added_links?.length || 0
       if (count > 0) {
         toast?.success?.(`Linked ${count} related note${count > 1 ? 's' : ''}: ${res.added_links.join(', ')}`)
-        await Promise.all([loadData(graphMode), openNoteById(activeNote.id, true)])
+        await Promise.all([loadData(), openNoteById(activeNote.id, true)])
       } else {
         toast?.info?.('No additional related notes found yet')
       }
@@ -295,16 +315,58 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     }
   }
 
+  const handleQuizActiveNote = async () => {
+    if (!activeNote?.id) return
+    setQuizOpen(true)
+    setQuizBusy(true)
+    setQuizData(null)
+    setQuizAnswers({})
+    try {
+      const res = await v1Api.generateVaultQuiz(activeNote.id)
+      setQuizData(res)
+    } catch (err) {
+      toast?.error?.(err?.response?.data?.detail || 'Could not generate quiz')
+      setQuizOpen(false)
+    } finally {
+      setQuizBusy(false)
+    }
+  }
+
   const handleDeleteNote = async () => {
     if (!activeNote?.id) return
     await v1Api.deleteVaultNote(activeNote.id)
+    if (lastNoteIdRef.current === activeNote.id) lastNoteIdRef.current = null
     setActiveNote(null)
     setSelectedNode(null)
     toast?.success?.('Note deleted')
-    await loadData(graphMode)
+    await loadData()
+  }
+
+  const handleCancelEdit = () => {
+    if (activeNote?.id) {
+      setDraftPath(activeNote.file_path || '')
+      setDraftContent(activeNote.content || '')
+      setDraftSourceUrl(activeNote.source_url || '')
+      setEditorView('preview')
+      return
+    }
+    const prevId = lastNoteIdRef.current
+    const prevNote = prevId ? notes.find((n) => n.id === prevId) : null
+    if (prevNote) {
+      openNoteById(prevNote.id, true)
+    } else if (notes.length > 0) {
+      openNoteById(notes[0].id, true)
+    } else {
+      setActiveNote(null)
+      setDraftPath('')
+      setDraftContent('')
+      setDraftSourceUrl('')
+      setEditorView('preview')
+    }
   }
 
   const startNewNote = (template = null) => {
+    if (activeNote?.id) lastNoteIdRef.current = activeNote.id
     const ts = new Date().toISOString().slice(0, 10)
     setWorkspaceTab('notes')
     if (template) {
@@ -337,7 +399,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       labelMap[folder] = t.estimated_minutes ? `${t.title} (${t.estimated_minutes}m)` : t.title
     }
     for (const n of notes) {
-      if (!`${n.title} ${n.file_path} ${(n.tags || []).join(' ')}`.toLowerCase().includes(search.toLowerCase())) continue
+      const hay = `${n.title} ${n.file_path} ${(n.tags || []).join(' ')} ${n.excerpt || ''}`.toLowerCase()
+      if (!hay.includes(search.toLowerCase())) continue
       const norm = (n.file_path || '').replace(/^\/+/, '')
       const idx = norm.lastIndexOf('/')
       const folder = idx > 0 ? norm.slice(0, idx) : 'General'
@@ -353,6 +416,118 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     const source = editorView === 'preview' ? (activeNote?.content || activeNote?.excerpt || '') : draftContent
     return linkifyWikiLinks(source)
   }, [activeNote, editorView, draftContent])
+
+  const obsidianGraph = useMemo(() => {
+    const rawNodes = (graphData.nodes || []).map((n) => ({ ...n }))
+    const rawLinks = (graphData.links || []).map((l) => ({
+      ...l,
+      source: typeof l.source === 'object' ? l.source?.id : l.source,
+      target: typeof l.target === 'object' ? l.target?.id : l.target,
+    }))
+
+    // Synthesize Obsidian-style #tag hub nodes connecting notes sharing tags
+    const tagHubs = new Map()
+    if (visibleTypes.tag) {
+      for (const n of rawNodes) {
+        if (n.type !== 'note' || !Array.isArray(n.tags)) continue
+        for (const rawTag of n.tags) {
+          const clean = String(rawTag || '').trim().replace(/^#/, '')
+          if (!clean) continue
+          const tagId = `tag:${clean.toLowerCase()}`
+          if (!tagHubs.has(tagId)) {
+            tagHubs.set(tagId, {
+              id: tagId,
+              entity_id: clean,
+              type: 'tag',
+              label: `#${clean}`,
+              color: '#a855f7',
+              val: 4,
+              noteIds: [],
+            })
+          }
+          tagHubs.get(tagId).noteIds.push(n.id)
+          rawLinks.push({ source: n.id, target: tagId, kind: 'has_tag' })
+        }
+      }
+      for (const hub of tagHubs.values()) {
+        hub.val = 4 + Math.min(hub.noteIds.length, 6)
+        rawNodes.push(hub)
+      }
+    }
+
+    const isTypeVisible = (type) => {
+      if (type === 'phase') return visibleTypes.roadmap
+      return visibleTypes[type] ?? true
+    }
+
+    const typeFilteredNodes = rawNodes.filter((n) => isTypeVisible(n.type))
+    const visibleIds = new Set(typeFilteredNodes.map((n) => n.id))
+    let activeLinks = rawLinks.filter((l) => visibleIds.has(l.source) && visibleIds.has(l.target))
+
+    // Optional Obsidian 1-hop Local Graph isolation
+    let scopedNodes = typeFilteredNodes
+    if (localFocusId && visibleIds.has(localFocusId)) {
+      const localIds = new Set([localFocusId])
+      for (const l of activeLinks) {
+        if (l.source === localFocusId) localIds.add(l.target)
+        if (l.target === localFocusId) localIds.add(l.source)
+      }
+      scopedNodes = typeFilteredNodes.filter((n) => localIds.has(n.id))
+      activeLinks = activeLinks.filter((l) => localIds.has(l.source) && localIds.has(l.target))
+    }
+
+    const degreeMap = new Map()
+    const neighborMap = new Map()
+    for (const l of activeLinks) {
+      degreeMap.set(l.source, (degreeMap.get(l.source) || 0) + 1)
+      degreeMap.set(l.target, (degreeMap.get(l.target) || 0) + 1)
+      if (!neighborMap.has(l.source)) neighborMap.set(l.source, new Set())
+      if (!neighborMap.has(l.target)) neighborMap.set(l.target, new Set())
+      neighborMap.get(l.source).add(l.target)
+      neighborMap.get(l.target).add(l.source)
+    }
+
+    let orphanCount = 0
+    for (const n of scopedNodes) {
+      const deg = degreeMap.get(n.id) || 0
+      if (deg === 0) orphanCount += 1
+      n.val = Math.max(4, (n.val || 5) + Math.min(deg * 0.8, 6))
+    }
+
+    const finalNodes = showOrphans
+      ? scopedNodes
+      : scopedNodes.filter((n) => (degreeMap.get(n.id) || 0) > 0)
+    const finalIds = new Set(finalNodes.map((n) => n.id))
+    const finalLinks = activeLinks.filter((l) => finalIds.has(l.source) && finalIds.has(l.target))
+
+    const needle = graphSearch.trim().toLowerCase()
+    const matchingIds = new Set()
+    if (needle) {
+      for (const n of finalNodes) {
+        const hay = `${n.label || ''} ${n.file_path || ''} ${(n.tags || []).join(' ')}`.toLowerCase()
+        if (hay.includes(needle)) matchingIds.add(n.id)
+      }
+    }
+
+    return {
+      nodes: finalNodes,
+      links: finalLinks,
+      neighborMap,
+      matchingIds,
+      stats: { nodes: finalNodes.length, links: finalLinks.length, orphans: orphanCount },
+    }
+  }, [graphData, visibleTypes, showOrphans, localFocusId, graphSearch])
+
+  useEffect(() => {
+    if (workspaceTab !== 'graph') return
+    const fg = fgRef.current
+    if (!fg) return
+    try {
+      fg.d3Force?.('charge')?.strength(-165)
+      fg.d3Force?.('link')?.distance(78)
+      fg.d3ReheatSimulation?.()
+    } catch {}
+  }, [workspaceTab, obsidianGraph.nodes.length])
 
   const markdownComponents = useMemo(() => ({
     a: ({ href = '', children, ...props }) => {
@@ -376,9 +551,12 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   }), [notes])
 
   return (
-    <div className="space-y-4">
-      <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 card-surface px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
+    <div className="flex-1 min-h-0 flex flex-col w-full">
+      <div className="relative z-30 shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b border-border bg-card/60 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <h1 className="hidden lg:block text-sm font-bold tracking-tight text-foreground pr-2 border-r border-border">
+            Knowledge <span className="layrs-editorial text-orange-600 dark:text-orange-400">Graph</span> &amp; Vault
+          </h1>
           <div className="inline-flex p-1 rounded-2xl bg-secondary/90 border border-border gap-1">
             <button
               type="button"
@@ -402,19 +580,6 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
               <FileText className="w-3.5 h-3.5 text-indigo-500" /> Notes ({notes.length})
             </button>
           </div>
-
-          {workspaceTab === 'graph' && (
-            <select
-              aria-label="Filter graph layer"
-              value={graphMode}
-              onChange={(e) => setGraphMode(e.target.value)}
-              className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-secondary/70 border border-border text-foreground outline-none focus:border-orange-500/50 cursor-pointer"
-            >
-              {GRAPH_MODES.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </select>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -463,11 +628,22 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           containerRef={containerRef}
           fgRef={fgRef}
           dims={dims}
-          graphData={graphData}
+          graphData={obsidianGraph}
           isDark={theme === 'dark'}
           selectedNode={selectedNode}
           hoveredNodeId={hoveredNodeId}
           activeNote={activeNote}
+          notes={notes}
+          renderedMarkdown={renderedMarkdown}
+          markdownComponents={markdownComponents}
+          graphSearch={graphSearch}
+          onGraphSearchChange={setGraphSearch}
+          visibleTypes={visibleTypes}
+          onToggleType={(typeKey) => setVisibleTypes((prev) => ({ ...prev, [typeKey]: !prev[typeKey] }))}
+          showOrphans={showOrphans}
+          onToggleOrphans={() => setShowOrphans((v) => !v)}
+          localFocusId={localFocusId}
+          onToggleLocalFocus={(nodeId) => setLocalFocusId((prev) => (prev === nodeId ? null : nodeId))}
           onNodeClick={async (node) => {
             setSelectedNode(node)
             if (node.type === 'note' && node.entity_id) await openNoteById(node.entity_id, false)
@@ -478,6 +654,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           onZoomBy={handleZoomBy}
           onFitGraph={fitGraph}
           onOpenNoteEditor={() => setWorkspaceTab('notes')}
+          onOpenNoteById={(id) => openNoteById(id, true)}
           onOpenBacklink={(id) => openNoteById(id, true)}
           onOpenSkill={onOpenSkill}
           onOpenTaskFolder={(node) => {
@@ -509,12 +686,87 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           onOpenNote={(id) => openNoteById(id, false)}
           onStartNewInFolder={startNewNoteInFolder}
           onSaveNote={handleSaveNote}
+          onCancelEdit={handleCancelEdit}
           onDeleteNote={handleDeleteNote}
           onImageUpload={handleImageUpload}
           onEditorPaste={handleEditorPaste}
           onLinkRelated={handleLinkRelated}
           onExtractTasks={handleExtractTasks}
+          onQuizNote={handleQuizActiveNote}
         />
+      )}
+
+      {quizOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-3xl bg-card border border-border shadow-2xl p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
+              <div className="flex items-center gap-2">
+                <Brain className="w-5 h-5 text-emerald-500" />
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">
+                    Active Recall Quiz {quizData?.topic ? `— ${quizData.topic}` : ''}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">Generated strictly from your note</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuizOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground"
+                aria-label="Close quiz"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {quizBusy ? (
+              <div className="py-10 flex flex-col items-center gap-3 text-xs text-muted-foreground">
+                <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
+                <span>Generating questions from your note...</span>
+              </div>
+            ) : (quizData?.questions || []).length === 0 ? (
+              <p className="text-xs text-muted-foreground py-6 text-center">No quiz questions available for this note.</p>
+            ) : (
+              <div className="space-y-4">
+                {quizData.questions.map((item, qIdx) => {
+                  const chosen = quizAnswers[qIdx]
+                  const answered = chosen !== undefined
+                  return (
+                    <div key={qIdx} className="p-4 rounded-2xl bg-secondary/30 border border-border space-y-2.5">
+                      <p className="text-xs sm:text-sm font-semibold text-foreground">
+                        {qIdx + 1}. {item.q}
+                      </p>
+                      <div className="space-y-1.5">
+                        {(item.options || []).map((opt, optIdx) => {
+                          const isCorrect = optIdx === item.answer_index
+                          const isPicked = chosen === optIdx
+                          let cls = 'bg-card border-border text-foreground hover:bg-secondary'
+                          if (answered) {
+                            if (isCorrect) cls = 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300 font-semibold'
+                            else if (isPicked) cls = 'bg-destructive/15 border-destructive/50 text-destructive'
+                            else cls = 'bg-card/50 border-border text-muted-foreground opacity-70'
+                          }
+                          return (
+                            <button
+                              key={optIdx}
+                              type="button"
+                              disabled={answered}
+                              onClick={() => setQuizAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
+                              className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${cls}`}
+                            >
+                              <span>{opt}</span>
+                              {answered && isCorrect && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

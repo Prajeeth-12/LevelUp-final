@@ -18,6 +18,13 @@ export const v1Api = {
     (await v1Client.get(`/api/v1/graph?mode=${encodeURIComponent(mode)}`, { headers: await authHeaders() })).data,
   listVaultNotes: async () =>
     (await v1Client.get('/api/v1/vault/notes', { headers: await authHeaders() })).data,
+  searchVaultNotes: async (q, tag = '') =>
+    (
+      await v1Client.get(
+        `/api/v1/vault/search?q=${encodeURIComponent(q)}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`,
+        { headers: await authHeaders() }
+      )
+    ).data,
   getVaultNote: async (noteId) =>
     (await v1Client.get(`/api/v1/vault/notes/${encodeURIComponent(noteId)}`, { headers: await authHeaders() })).data,
   saveVaultNote: async (filePath, content, sourceUrl = null) =>

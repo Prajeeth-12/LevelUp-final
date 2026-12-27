@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, ListTodo,
-  Award, SunMoon, Compass, Sparkles, User, ChevronLeft, Menu, LogOut, Network,
+  LayoutDashboard, ListTodo, SunMoon, Compass, Sparkles, User, LogOut, Network, KeyRound, ChevronDown, Layers3, ExternalLink,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
 import { auth, getEffectiveUser } from '../../firebase'
@@ -11,60 +10,31 @@ import { AIChatDrawer } from '../chat/AIChatDrawer'
 
 // ─── Navigation config ───────────────────────────────────────────────────────
 const NAV_MAIN = [
-  { to: '/dashboard', label: 'Home',               icon: LayoutDashboard },
-  { to: '/planner',   label: 'Planner',            icon: Compass },
-  { to: '/tasks',     label: 'Tasks',              icon: ListTodo },
-  { to: '/graph',     label: 'Graph',              icon: Network },
-  { to: '/portfolio', label: 'Skills & Portfolio', icon: Award },
-]
-
-const NAV_BOTTOM = [
-  { to: '/profile', label: 'Account',  icon: User },
+  { to: '/dashboard', label: 'Home',    icon: LayoutDashboard },
+  { to: '/planner',   label: 'Planner', icon: Compass },
+  { to: '/tasks',     label: 'Tasks',   icon: ListTodo },
+  { to: '/graph',     label: 'Graph',   icon: Network },
 ]
 
 // ─── Mobile Bottom Bar (shown on <768px) ────────────────────────────────────
 const MOBILE_TABS = [
-  { to: '/dashboard', label: 'Home',      icon: LayoutDashboard },
-  { to: '/planner',   label: 'Planner',   icon: Compass },
-  { to: '/tasks',     label: 'Tasks',     icon: ListTodo },
-  { to: '/graph',     label: 'Graph',     icon: Network },
-  { to: '/portfolio', label: 'Portfolio', icon: Award },
+  { to: '/dashboard', label: 'Home',    icon: LayoutDashboard },
+  { to: '/planner',   label: 'Planner', icon: Compass },
+  { to: '/tasks',     label: 'Tasks',   icon: ListTodo },
+  { to: '/graph',     label: 'Graph',   icon: Network },
+  { to: '/profile',   label: 'Account', icon: User },
 ]
 
-// ─── Sidebar NavItem ─────────────────────────────────────────────────────────
-const SideNavItem = ({ item, collapsed }) => {
-  const Icon = item.icon
-  return (
-    <NavLink
-      to={item.to}
-      title={collapsed ? item.label : undefined}
-      className={({ isActive }) =>
-        `flex items-center gap-3 px-3 py-2 rounded-2xl font-medium text-xs sm:text-sm transition-all ${
-          isActive
-            ? 'bg-card text-foreground font-semibold border border-border shadow-2xs'
-            : 'text-muted-foreground hover:text-foreground hover:bg-secondary/70'
-        } ${collapsed ? 'justify-center px-0 py-2.5' : ''}`
-      }
-    >
-      <Icon className="shrink-0" style={{ width: 17, height: 17 }} />
-      {!collapsed && <span className="tracking-tight">{item.label}</span>}
-    </NavLink>
-  )
-}
-
 // ─── AppShell ────────────────────────────────────────────────────────────────
-export const AppShell = ({ children }) => {
+export const AppShell = ({ children, fullBleed = false }) => {
   const navigate = useNavigate()
   const location = useLocation()
   const currentUser = getEffectiveUser()
   const { theme, toggleTheme } = useTheme()
+  const menuRef = useRef(null)
 
-  const [collapsed, setCollapsed]       = useState(() => {
-    if (typeof window === 'undefined') return false
-    return localStorage.getItem('levelup_sidebar_collapsed') === 'true'
-  })
-  const [mobileOpen, setMobileOpen]     = useState(false)
   const [scrolled, setScrolled]         = useState(false)
+  const [accountOpen, setAccountOpen]   = useState(false)
   const [chatOpen, setChatOpen]         = useState(() => {
     if (typeof window === 'undefined') return false
     return localStorage.getItem('levelup_ai_panel_open') === 'true'
@@ -82,10 +52,6 @@ export const AppShell = ({ children }) => {
   const [isDesktop, setIsDesktop]       = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
   )
-
-  useEffect(() => {
-    try { localStorage.setItem('levelup_sidebar_collapsed', String(collapsed)) } catch {}
-  }, [collapsed])
 
   const updateChatOpen = (nextOrUpdater) => {
     setChatOpen((prev) => {
@@ -105,39 +71,51 @@ export const AppShell = ({ children }) => {
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const mq = window.matchMedia('(min-width: 1024px)')
-    const onChange = (e) => setIsDesktop(e.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
+    const mqDesktop = window.matchMedia('(min-width: 1024px)')
+    const onDesktop = (e) => setIsDesktop(e.matches)
+    mqDesktop.addEventListener('change', onDesktop)
+    return () => mqDesktop.removeEventListener('change', onDesktop)
   }, [])
 
-  // Global Ctrl + / or Cmd + / shortcut to toggle AI Chatbot
+  // Global Ctrl + / shortcut to toggle AI Side Panel
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === '/' || e.key === '?')) {
         e.preventDefault()
         updateChatOpen((prev) => !prev)
+      } else if (e.key === 'Escape') {
+        setAccountOpen(false)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  const userEmail = currentUser?.email || ''
-  const userName  = currentUser?.displayName || userEmail.split('@')[0] || 'Engineer'
-  const userInit  = userName.charAt(0).toUpperCase()
+  useEffect(() => {
+    if (!accountOpen) return
+    const onDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setAccountOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [accountOpen])
 
-  // Close mobile drawer on route change
-  useEffect(() => { setMobileOpen(false) }, [location.pathname])
+  useEffect(() => {
+    setAccountOpen(false)
+  }, [location.pathname, location.search])
 
-  // Shadow on scroll
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  const userEmail = currentUser?.email || ''
+  const userName  = currentUser?.displayName || userEmail.split('@')[0] || 'Engineer'
+  const userInit  = userName.charAt(0).toUpperCase()
+
   const handleLogout = async () => {
+    setAccountOpen(false)
     await signOut(auth)
     navigate('/login')
   }
@@ -157,158 +135,67 @@ export const AppShell = ({ children }) => {
 
   return (
     <div className="app-shell bg-background min-h-screen">
-
-      {/* ── Mobile Overlay ──────────────────────────────────────────────── */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/30 backdrop-blur-xs md:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* ── LevelUP Rail Sidebar ────────────────────────────────────────── */}
-      <aside
-        className={`app-sidebar
-          ${collapsed ? 'collapsed' : ''}
-          ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-        `}
-      >
-
-        {/* Rail Header */}
-        <div className={`flex items-center px-4 border-b border-border/80 shrink-0
-          ${collapsed ? 'justify-center py-3' : 'justify-between py-3'}`}
-          style={{ height: 'var(--topbar-h)' }}
-        >
-          {!collapsed && (
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="flex items-center gap-2 hover:opacity-90 transition-opacity"
-            >
-              <img src="/logo.png" alt="LevelUP" className="h-6 w-auto object-contain dark:hidden" />
-              <img src="/logo-white.png" alt="LevelUP" className="h-6 w-auto object-contain hidden dark:block" />
-            </button>
-          )}
-
-          {collapsed && (
-            <div
-              className="h-8 w-8 rounded-xl flex items-center justify-center cursor-pointer shadow-xs p-1 hover:bg-secondary transition-colors"
-              onClick={() => navigate('/dashboard')}
-              title="LevelUP"
-            >
-              <img src="/favicon.svg" alt="LevelUP" className="h-full w-full object-contain" />
-            </div>
-          )}
-
-          {!collapsed && (
-            <button
-              onClick={() => setCollapsed(true)}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors hidden lg:flex"
-              title="Collapse sidebar"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Action Button: New Session / New Task */}
-        {!collapsed && (
-          <div className="px-3 pt-3">
-            <button
-              onClick={() => navigate('/tasks')}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-secondary/80 hover:bg-secondary text-foreground text-xs font-bold border border-border transition-all shadow-2xs"
-            >
-              <span className="w-4 h-4 rounded-full bg-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-xs">+</span>
-              <span>New Task / Plan</span>
-            </button>
-          </div>
-        )}
-
-        {/* Rail Navigation Links */}
-        <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-1">
-          {NAV_MAIN.map((item) => (
-            <SideNavItem key={item.to} item={item} collapsed={collapsed} />
-          ))}
-        </nav>
-
-        {/* Rail Footer */}
-        <div className="px-3 pb-3 pt-2 border-t border-border/80 space-y-1.5">
-          {NAV_BOTTOM.map((item) => (
-            <SideNavItem key={item.to} item={item} collapsed={collapsed} />
-          ))}
-
-          <button
-            onClick={handleLogout}
-            title={collapsed ? 'Sign out' : undefined}
-            className={`flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-medium text-destructive hover:bg-destructive/10 w-full text-left transition-colors ${
-              collapsed ? 'justify-center px-0' : ''
-            }`}
-          >
-            <LogOut style={{ width: 16, height: 16 }} className="shrink-0" />
-            {!collapsed && <span>Sign out</span>}
-          </button>
-        </div>
-      </aside>
-
-      {/* ── Main Layout Column ───────────────────────────────────────────── */}
+      {/* ── Main Full-Width Layout Column (No Fixed Left Sidebar) ───────── */}
       <div
         className="flex flex-col flex-1 min-w-0 min-h-screen"
         style={{
-          marginLeft:
-            chatOpen && isDesktop && dockSide === 'left'
-              ? `calc(${collapsed ? 'var(--sidebar-collapsed-w)' : 'var(--sidebar-w)'} + ${panelWidth}px)`
-              : collapsed
-                ? 'var(--sidebar-collapsed-w)'
-                : 'var(--sidebar-w)',
+          marginLeft: chatOpen && isDesktop && dockSide === 'left' ? `${panelWidth}px` : '0px',
           marginRight: chatOpen && isDesktop && dockSide === 'right' ? `${panelWidth}px` : '0px',
           transition: isResizing
             ? 'none'
-            : 'margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin-right 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+            : 'margin-left 220ms cubic-bezier(0.22, 1, 0.36, 1), margin-right 220ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
-
-        {/* Topbar with Layrs Breadcrumb */}
-        <header className={`sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 h-[3.75rem] bg-background/90 backdrop-blur-md border-b border-border ${scrolled ? 'shadow-2xs' : ''}`}>
-          {/* Mobile menu toggle */}
+        {/* Top Navbar */}
+        <header
+          className={`sticky top-0 z-30 flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-5 bg-background/90 backdrop-blur-xl border-b border-border transition-shadow ${
+            scrolled ? 'shadow-2xs' : ''
+          }`}
+          style={{ height: 'var(--topbar-h)' }}
+        >
+          {/* Left: Brand Logo */}
           <button
-            onClick={() => setMobileOpen(true)}
-            className="p-2 rounded-lg text-muted-foreground hover:text-foreground md:hidden"
-            aria-label="Open navigation"
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="flex items-center gap-2 hover:opacity-90 transition-opacity shrink-0"
+            title="LevelUP Home"
           >
-            <Menu className="w-5 h-5" />
+            <img src="/logo.png" alt="LevelUP" className="h-6 w-auto object-contain dark:hidden" />
+            <img src="/logo-white.png" alt="LevelUP" className="h-6 w-auto object-contain hidden dark:block" />
           </button>
 
-          {/* Expand sidebar (desktop, when collapsed) */}
-          {collapsed && (
-            <button
-              onClick={() => setCollapsed(false)}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary hidden md:flex"
-              title="Expand sidebar"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-          )}
+          {/* Center: Clean Top Navigation Pills (md+) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-0.5 sm:gap-1 p-1 rounded-full bg-secondary/75 border border-border/80"
+          >
+            {NAV_MAIN.map((item) => {
+              const Icon = item.icon
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    `inline-flex items-center gap-1.5 ${chatOpen ? 'px-2.5' : 'px-3 lg:px-3.5'} py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
+                      isActive
+                        ? 'bg-card text-foreground shadow-2xs border border-border/70 font-bold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-card/40 border border-transparent'
+                    }`
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              )
+            })}
+          </nav>
 
-          {/* Layrs Breadcrumbs */}
-          <div className="flex-1 min-w-0 flex items-center gap-2 text-xs sm:text-sm font-medium">
-            <span className="text-muted-foreground/60 cursor-pointer hover:text-foreground" onClick={() => navigate('/dashboard')}>
-              home
-            </span>
-            {pagePathName !== 'home' && (
-              <>
-                <span className="text-muted-foreground/40 font-mono">/</span>
-                <span className="font-bold text-foreground tracking-tight">
-                  {pagePathName}
-                </span>
-              </>
-            )}
-          </div>
-
-          {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            {/* Ask AI Side Panel toggle */}
+          {/* Right: Ask AI, Theme Toggle & Account Dropdown */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
+              type="button"
               onClick={() => updateChatOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-1.5 ${chatOpen ? 'px-3' : 'px-3.5'} py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
                 chatOpen
                   ? 'bg-orange-600 text-white ring-2 ring-orange-500/30 shadow-xs'
                   : 'bg-orange-600 hover:bg-orange-700 text-white shadow-2xs'
@@ -320,29 +207,98 @@ export const AppShell = ({ children }) => {
               <span>{chatOpen ? 'AI Panel' : 'Ask AI'}</span>
             </button>
 
-            {/* Theme Toggle (Layrs Light / Dark) */}
             <button
+              type="button"
               onClick={toggleTheme}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-muted-foreground bg-secondary/80 border border-border hover:text-foreground hover:bg-secondary transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold text-muted-foreground bg-secondary/80 border border-border hover:text-foreground hover:bg-secondary transition-colors"
               title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
             >
               <SunMoon className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{theme === 'light' ? 'Light' : 'Dark'}</span>
+              {!chatOpen && <span className="hidden lg:inline">{theme === 'light' ? 'Light' : 'Dark'}</span>}
             </button>
 
-            {/* Avatar */}
-            <button
-              onClick={() => navigate('/profile')}
-              className="w-8 h-8 rounded-full bg-secondary border border-border text-foreground font-bold text-xs flex items-center justify-center hover:border-orange-500/50 transition-colors"
-              title={userName}
-            >
-              {userInit}
-            </button>
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setAccountOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-secondary/80 border border-border hover:border-orange-500/50 transition-colors"
+                title={userName}
+                aria-expanded={accountOpen}
+                aria-haspopup="menu"
+              >
+                <span className="w-6 h-6 rounded-full bg-card border border-border text-foreground font-bold text-[11px] flex items-center justify-center">
+                  {userInit}
+                </span>
+                <ChevronDown className="w-3 h-3 text-muted-foreground" />
+              </button>
+
+              {accountOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-56 rounded-2xl bg-card border border-border shadow-xl p-1.5 z-50 text-xs space-y-0.5"
+                >
+                  <div className="px-3 py-2 border-b border-border/80 mb-1">
+                    <div className="font-bold text-foreground truncate">{userName}</div>
+                    {userEmail && (
+                      <div className="text-[11px] text-muted-foreground truncate">{userEmail}</div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => navigate('/profile')}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
+                  >
+                    <User className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span>Account &amp; Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => navigate('/portfolio?tab=skills')}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
+                  >
+                    <Layers3 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Skills &amp; Goals</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => navigate(`/u/${encodeURIComponent(currentUser?.uid || 'dev-bypass-user')}`)}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>Public Portfolio</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => navigate('/profile?tab=account')}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-secondary text-foreground font-medium text-left transition-colors"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-orange-500" />
+                    <span>MCP Keys &amp; Backup</span>
+                  </button>
+                  <div className="pt-1 mt-1 border-t border-border/80">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-destructive/10 text-destructive font-medium text-left transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
         {/* Page Content Container */}
-        <main className="flex-1 min-w-0 pb-20 md:pb-8">
+        <main className={`flex-1 min-w-0 ${fullBleed ? 'flex flex-col pb-16 md:pb-0' : 'pb-20 md:pb-8'}`}>
           {children}
         </main>
       </div>
@@ -375,7 +331,7 @@ export const AppShell = ({ children }) => {
         onPanelWidthChange={setPanelWidth}
         dockSide={dockSide}
         onDockSideChange={setDockSide}
-        sidebarOffset={collapsed ? 'var(--sidebar-collapsed-w)' : 'var(--sidebar-w)'}
+        sidebarOffset="0px"
         isDesktop={isDesktop}
         isResizing={isResizing}
         onResizingChange={setIsResizing}

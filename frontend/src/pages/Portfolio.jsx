@@ -171,7 +171,7 @@ const Portfolio = () => {
   return (
     <AppShell>
       {/* Unified Skills & Portfolio Mode Switcher */}
-      <div className="page-container !pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1 w-fit">
           <button
             type="button"
