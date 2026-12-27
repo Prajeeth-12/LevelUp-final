@@ -15,14 +15,16 @@ import app.adapters.storage.blob_store as blob_mod
 import app.core.database as db_core
 from app.core.config import settings
 from app.core.database import UnitOfWork
-from app.domain.enums import PriorityLevel, TaskStatus
-from app.domain.models import McpApiKey, Task
+from app.domain.enums import PriorityLevel, SkillStatus, TaskStatus
+from app.domain.models import ActivityLog, GapAnalysis, McpApiKey, Task
 from app.domain.rules import slugify
 from app.modules.graph.builder import GraphBuilder
 from app.modules.mcp.router import hash_mcp_token
 from app.modules.tasks.router import apply_task_status
 from app.modules.vault.rag import hybrid_search
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
+from app.services.analyzer.extractor import SkillExtractor
+from app.services.analyzer.matcher import build_learning_velocity, calculate_semantic_match
 
 _mcp_user_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("mcp_user_id", default=None)
 
@@ -128,6 +130,42 @@ class UpdateTaskStatusInput(BaseModel):
 class GetGraphInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     mode: str = Field(default="all", pattern="^(all|skills|vault)$", description="Graph slice: all, skills, or vault")
+
+
+class LearningProfileInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    include_completed: bool = Field(default=True, description="Include completed/mastered skills in the list")
+
+
+class UpdateSkillProgressInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    skill_id_or_name: str = Field(..., min_length=1, max_length=200, description="UserSkill ID or exact/partial skill name")
+    progress: Optional[int] = Field(default=None, ge=0, le=100, description="New mastery percentage (0-100)")
+    status: Optional[SkillStatus] = Field(default=None, description="NOT_STARTED, IN_PROGRESS, or COMPLETED")
+    notes: Optional[str] = Field(default=None, max_length=1000, description="Optional short progress note")
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def coerce_skill_status(cls, v):
+        if isinstance(v, str):
+            up = v.strip().upper()
+            if up in ("MASTERED", "DONE"):
+                return SkillStatus.COMPLETED
+            if up == "TODO":
+                return SkillStatus.NOT_STARTED
+        return v
+
+
+class AnalyzeJdGapInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    jd_text: str = Field(..., min_length=5, max_length=15000, description="Job description text or target role title")
+    resume_skills: Optional[list[str]] = Field(default=None, description="Optional override list of known skills; defaults to your saved LevelUP profile + tracked skills")
+    hours_per_week: Optional[int] = Field(default=None, ge=1, le=80, description="Weekly study hours for velocity estimate")
+
+
+class DeleteNoteInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    file_path_or_title: str = Field(..., min_length=1, max_length=300, description="Exact file_path or title of the Vault note to delete")
 
 
 @mcp_server.tool(
@@ -335,6 +373,186 @@ async def levelup_get_graph(params: GetGraphInput) -> str:
         tasks = uow.tasks.list_by_user(uid) if params.mode in ("all", "vault") else []
         graph = GraphBuilder.build(skills=skills, roadmaps=roadmaps, notes=notes, tasks=tasks, mode=params.mode)
         return json.dumps(graph, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_get_learning_profile",
+    annotations={"title": "Get Learning Profile, Skills & Roadmap", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+)
+async def levelup_get_learning_profile(params: LearningProfileInput) -> str:
+    """Fetch the user's profile, tracked skills, active career roadmap, and goals in one call."""
+    uid = _active_user_id()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        profile = uow.users.get_profile(uid)
+        skills = uow.skills.list_with_details(uid)
+        if not params.include_completed:
+            skills = [s for s in skills if s.status != SkillStatus.COMPLETED]
+        roadmap = uow.roadmaps.get_active(uid)
+        goals = uow.goals.list_by_user(uid)
+        return json.dumps({
+            "profile": {
+                "name": profile.name,
+                "target_role": profile.target_role,
+                "education": profile.education,
+                "hours_per_week": profile.hours_per_week,
+                "skills": list(profile.skills_json or []),
+                "interests": list(profile.interests_json or []),
+            } if profile else None,
+            "skills": [
+                {
+                    "id": us.id,
+                    "name": us.skill.name if us.skill else us.skill_id,
+                    "category": us.skill.category.name if us.skill and us.skill.category else None,
+                    "status": us.status.value,
+                    "progress": us.progress,
+                    "priority": us.priority.value,
+                }
+                for us in skills
+            ],
+            "active_roadmap": {
+                "id": roadmap.id,
+                "title": roadmap.title,
+                "target_role": roadmap.target_role,
+                "phases": [
+                    {"order": p.phase_order, "title": p.title, "estimated_hours": p.estimated_hours, "status": p.status.value}
+                    for p in sorted(roadmap.phases, key=lambda x: x.phase_order)
+                ],
+            } if roadmap else None,
+            "goals": [
+                {"id": g.id, "title": g.title, "target_role": g.target_role, "status": g.status.value, "target_date": g.target_date}
+                for g in goals
+            ],
+        }, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_update_skill_progress",
+    annotations={"title": "Update Skill Progress", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+)
+async def levelup_update_skill_progress(params: UpdateSkillProgressInput) -> str:
+    """Update a tracked skill's progress (0-100), status (NOT_STARTED, IN_PROGRESS, COMPLETED), or notes."""
+    uid = _active_user_id()
+    needle = params.skill_id_or_name.strip()
+    low = needle.lower()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        skills = uow.skills.list_with_details(uid)
+        us = next((s for s in skills if s.id == needle), None)
+        if not us:
+            us = next((s for s in skills if s.skill and s.skill.name.lower() == low), None)
+        if not us:
+            partials = [s for s in skills if s.skill and low in s.skill.name.lower()]
+            if len(partials) == 1:
+                us = partials[0]
+            elif len(partials) > 1:
+                return json.dumps({
+                    "error": "Multiple skills match that name. Pass the exact skill id.",
+                    "matches": [{"id": s.id, "name": s.skill.name if s.skill else s.skill_id} for s in partials[:5]],
+                })
+        if not us:
+            return json.dumps({"error": f"No tracked skill found matching '{needle}'. Call levelup_get_learning_profile first."})
+
+        if params.progress is not None:
+            pct = max(0, min(100, int(params.progress)))
+            us.progress = pct
+            us.status = params.status or (
+                SkillStatus.COMPLETED if pct >= 100 else SkillStatus.IN_PROGRESS if pct > 0 else SkillStatus.NOT_STARTED
+            )
+        elif params.status is not None:
+            us.status = params.status
+            if params.status == SkillStatus.COMPLETED and us.progress < 100:
+                us.progress = 100
+        if params.notes is not None:
+            us.notes = params.notes
+        await uow.commit()
+        return json.dumps({
+            "id": us.id,
+            "name": us.skill.name if us.skill else us.skill_id,
+            "status": us.status.value,
+            "progress": us.progress,
+            "notes": us.notes,
+        }, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_analyze_jd_gap",
+    annotations={"title": "Analyze Resume vs JD Skill Gap", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False},
+)
+async def levelup_analyze_jd_gap(params: AnalyzeJdGapInput) -> str:
+    """Compare the user's saved skills (or provided resume_skills) against a Job Description and return missing skills + study velocity."""
+    uid = _active_user_id()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        uow.users.ensure_user(uid)
+        profile = uow.users.get_profile(uid)
+        hours = params.hours_per_week or (profile.hours_per_week if profile else 10)
+
+        if params.resume_skills is not None:
+            known_skills = [s.strip() for s in params.resume_skills if s.strip()]
+        else:
+            tracked = [us.skill.name for us in uow.skills.list_with_details(uid) if us.skill]
+            prof_skills = list(profile.skills_json or []) if profile else []
+            known_skills = list(dict.fromkeys([*prof_skills, *tracked]))
+
+        def _compute():
+            extractor = SkillExtractor()
+            jd_skills = extractor.extract_flat(params.jd_text) or extractor.infer_skills_from_role(params.jd_text)
+            resume_extracted = extractor.extract_flat(", ".join(known_skills)) if known_skills else []
+            merged_resume = list(dict.fromkeys([*known_skills, *resume_extracted]))
+            if not jd_skills:
+                return None
+            match = calculate_semantic_match(merged_resume, jd_skills)
+            velocity = build_learning_velocity(missing_skills=match["missing_skills"], extractor=extractor, hours_per_week=hours)
+            return match, velocity
+
+        out = await asyncio.to_thread(_compute)
+        if out is None:
+            return json.dumps({"error": "Could not detect recognizable technical skills in jd_text. Paste a fuller job description."})
+        match, velocity = out
+        target_role = (params.jd_text.strip().splitlines()[0].strip())[:120] or "Target Role"
+        payload = {
+            "target_role": target_role,
+            "known_skills_count": len(known_skills),
+            "match_percentage": match["match_percentage"],
+            "job_readiness_score": match["job_readiness_score"],
+            "matched_skills": match["matched_skills"],
+            "missing_skills": match["missing_skills"],
+            "learning_velocity": velocity,
+        }
+        ga = GapAnalysis(
+            user_id=uid,
+            target_role=target_role,
+            match_score=float(match["match_percentage"]),
+            missing_skills=list(match["missing_skills"]),
+            result_payload=payload,
+        )
+        uow.session.add(ga)
+        await uow.commit()
+        payload["id"] = ga.id
+        return json.dumps(payload, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_delete_note",
+    annotations={"title": "Delete Vault Note", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
+)
+async def levelup_delete_note(params: DeleteNoteInput) -> str:
+    """Delete a Cloud Vault Markdown note (and its search chunks/links) by file_path or title."""
+    uid = _active_user_id()
+    needle = params.file_path_or_title.replace("\\", "/").strip().lstrip("/")
+    low = needle.lower()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        notes = uow.vault.list_by_user(uid)
+        note = next((n for n in notes if n.file_path == needle or n.title == needle), None)
+        if not note:
+            note = next((n for n in notes if n.file_path.lower() == low or n.title.lower() == low), None)
+        if not note:
+            return json.dumps({"deleted": False, "error": f"Note '{params.file_path_or_title}' not found"})
+
+        blob_mod.get_blob_store().delete_object(note.s3_key)
+        deleted_info = {"deleted": True, "id": note.id, "file_path": note.file_path, "title": note.title}
+        uow.vault.delete(note)
+        uow.activities.add(ActivityLog(user_id=uid, event_type="VAULT_NOTE_DELETED", payload={"file_path": note.file_path}))
+        await uow.commit()
+        return json.dumps(deleted_info, indent=2)
 
 
 def create_mcp_asgi_app():

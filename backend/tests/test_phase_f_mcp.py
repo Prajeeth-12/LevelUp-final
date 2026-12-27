@@ -94,6 +94,10 @@ async def _run_mcp_flow(mcp_client):
     assert "levelup_save_note" in tool_names
     assert "levelup_create_task" in tool_names
     assert "levelup_update_task_status" in tool_names
+    assert "levelup_get_learning_profile" in tool_names
+    assert "levelup_update_skill_progress" in tool_names
+    assert "levelup_analyze_jd_gap" in tool_names
+    assert "levelup_delete_note" in tool_names
 
     # Call levelup_create_task -> levelup_save_note -> levelup_read_note via MCP JSON-RPC
     r_task = await mcp_client.post(
@@ -202,6 +206,42 @@ async def _run_mcp_flow(mcp_client):
     done_out = json.loads(r_done.json()["result"]["content"][0]["text"])
     assert done_out["status"] == "COMPLETED"
     assert done_out["completed_at"] is not None
+
+    # Test new tools: learning profile, skill update, JD gap analysis, delete note
+    r_sk = await mcp_client.post("/api/v1/skills", json={"name": "Redis", "category": "Backend", "priority": "HIGH"})
+    assert r_sk.status_code in (200, 201)
+
+    r_prof = await mcp_client.post(
+        "/mcp",
+        headers=headers,
+        json={"jsonrpc": "2.0", "id": 51, "method": "tools/call", "params": {"name": "levelup_get_learning_profile", "arguments": {"params": {}}}},
+    )
+    prof_out = json.loads(r_prof.json()["result"]["content"][0]["text"])
+    assert any(s["name"] == "Redis" for s in prof_out["skills"])
+
+    r_upd = await mcp_client.post(
+        "/mcp",
+        headers=headers,
+        json={"jsonrpc": "2.0", "id": 52, "method": "tools/call", "params": {"name": "levelup_update_skill_progress", "arguments": {"params": {"skill_id_or_name": "Redis", "progress": 100}}}},
+    )
+    upd_out = json.loads(r_upd.json()["result"]["content"][0]["text"])
+    assert upd_out["status"] == "COMPLETED" and upd_out["progress"] == 100
+
+    r_gap = await mcp_client.post(
+        "/mcp",
+        headers=headers,
+        json={"jsonrpc": "2.0", "id": 53, "method": "tools/call", "params": {"name": "levelup_analyze_jd_gap", "arguments": {"params": {"jd_text": "Backend Engineer requiring Python, FastAPI, Redis, Docker, and Kubernetes"}}}},
+    )
+    gap_out = json.loads(r_gap.json()["result"]["content"][0]["text"])
+    assert "match_percentage" in gap_out and "missing_skills" in gap_out
+
+    r_del_note = await mcp_client.post(
+        "/mcp",
+        headers=headers,
+        json={"jsonrpc": "2.0", "id": 54, "method": "tools/call", "params": {"name": "levelup_delete_note", "arguments": {"params": {"file_path_or_title": f"{folder}/intro.md"}}}},
+    )
+    del_out = json.loads(r_del_note.json()["result"]["content"][0]["text"])
+    assert del_out["deleted"] is True
 
     # 4. Revoke key and verify access is blocked immediately
     r_del = await mcp_client.delete(f"/api/v1/mcp/keys/{created['id']}")

@@ -2,8 +2,21 @@ import React, { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
-  Brain, Columns2, ExternalLink, FileText, ImagePlus, Link2, ListTodo, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Save, Search, Sparkles, Trash2, X,
+  Brain, ChevronDown, ChevronRight, Columns2, ExternalLink, FileText, Folder, FolderOpen, FolderPlus, ImagePlus, Link2, ListTodo, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Save, Search, Sparkles, Trash2, X,
 } from 'lucide-react'
+
+const splitVaultPath = (rawPath) => {
+  const clean = (rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '')
+  const idx = clean.lastIndexOf('/')
+  if (idx === -1) return { folder: 'General', fileName: clean }
+  return { folder: clean.slice(0, idx) || 'General', fileName: clean.slice(idx + 1) }
+}
+
+const joinVaultPath = (folder, fileName) => {
+  const f = (folder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  const name = (fileName || '').replace(/\\/g, '/').replace(/^\/+/, '')
+  return f ? `${f}/${name}` : name
+}
 
 const formatSourceHost = (url) => {
   if (!url || typeof url !== 'string') return null
@@ -47,7 +60,29 @@ export const VaultNoteWorkspace = ({
 }) => {
   const [explorerOpen, setExplorerOpen] = useState(true)
   const [actionsOpen, setActionsOpen] = useState(false)
+  const [collapsedFolders, setCollapsedFolders] = useState({})
+  const [showEmptyFolders, setShowEmptyFolders] = useState(false)
+  const [creatingFolder, setCreatingFolder] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
   const actionsRef = useRef(null)
+
+  const activeFolders = groupedNotes.filter((g) => g.items.length > 0)
+  const emptyFolders = groupedNotes.filter((g) => g.items.length === 0)
+  const folderOptions = Array.from(new Set(['Study', 'DSA', 'Systems', 'Notes', ...groupedNotes.map((g) => g.folder)]))
+  const { folder: draftFolder, fileName: draftFileName } = splitVaultPath(draftPath)
+
+  const toggleFolder = (folder) => {
+    setCollapsedFolders((prev) => ({ ...prev, [folder]: !prev[folder] }))
+  }
+
+  const handleCreateFolderSubmit = (e) => {
+    e.preventDefault()
+    const clean = newFolderName.trim().replace(/^\/+|\/+$/g, '')
+    if (!clean) return
+    setCreatingFolder(false)
+    setNewFolderName('')
+    onStartNewInFolder(clean, '')
+  }
 
   useEffect(() => {
     if (editorView === 'split' && typeof window !== 'undefined' && window.innerWidth < 1280) {
@@ -69,63 +104,166 @@ export const VaultNoteWorkspace = ({
       {/* Left Pane: Collapsible Native Vault Explorer */}
       {explorerOpen && (
         <aside className="w-72 shrink-0 border-r border-border bg-card/50 flex flex-col min-h-0 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:bg-card max-md:shadow-xl">
-          <div className="p-3 border-b border-border/70 shrink-0">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                id="vault-note-search"
-                name="vault-note-search"
-                aria-label="Filter vault notes"
-                value={search}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Filter folders & notes..."
-                className="w-full h-9 pl-8 pr-3 rounded-xl border border-border bg-secondary/40 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-orange-500/50 transition-colors"
-              />
+          <div className="p-3 border-b border-border/70 shrink-0 space-y-2">
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="vault-note-search"
+                  name="vault-note-search"
+                  aria-label="Filter vault notes"
+                  value={search}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder="Search folders or files..."
+                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-border bg-secondary/40 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-orange-500/50 transition-colors"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreatingFolder((v) => !v)}
+                className="h-9 px-2.5 rounded-xl border border-border bg-secondary/40 hover:bg-secondary text-foreground/80 hover:text-orange-600 transition-colors shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold"
+                title="Create note in a new folder"
+                aria-label="New folder"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+              </button>
             </div>
+
+            {creatingFolder && (
+              <form onSubmit={handleCreateFolderSubmit} className="flex items-center gap-1.5">
+                <input
+                  autoFocus
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  placeholder="Folder name (e.g. SystemDesign)"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-orange-500/40 bg-background text-xs text-foreground outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-8 px-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-bold shrink-0"
+                >
+                  Create
+                </button>
+              </form>
+            )}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3.5">
-            {groupedNotes.length === 0 ? (
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
+            {activeFolders.length === 0 && emptyFolders.length === 0 ? (
               <p className="text-xs text-muted-foreground py-8 text-center px-2">
-                No notes yet. Click <strong>New Note</strong> or <strong>+</strong> beside any study folder.
+                No notes yet. Click <strong>New Note</strong> or the folder icon above.
               </p>
             ) : (
-              groupedNotes.map(({ folder, label, items }) => (
-                <div key={folder} className="space-y-1">
-                  <div className="px-2 flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    <span className="truncate" title={folder}>{label} ({items.length})</span>
+              <>
+                {activeFolders.map(({ folder, label, items }) => {
+                  const isCollapsed = !!collapsedFolders[folder]
+                  const displayName = label !== folder ? label : folder
+                  return (
+                    <div key={folder} className="space-y-0.5">
+                      <div className="flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg hover:bg-secondary/50 group">
+                        <button
+                          type="button"
+                          onClick={() => toggleFolder(folder)}
+                          className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-xs font-semibold text-foreground/90"
+                          title={folder}
+                        >
+                          {isCollapsed ? (
+                            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          )}
+                          {isCollapsed ? (
+                            <Folder className="w-3.5 h-3.5 text-orange-500/80 shrink-0" />
+                          ) : (
+                            <FolderOpen className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                          )}
+                          <span className="truncate">{displayName}</span>
+                          <span className="text-[10px] font-medium text-muted-foreground shrink-0">({items.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onStartNewInFolder(folder, label !== folder ? label : '')}
+                          className="p-1 rounded-md hover:bg-secondary text-orange-600 dark:text-orange-400 shrink-0"
+                          title={`New note in ${folder}`}
+                          aria-label={`Add note in ${folder}`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {!isCollapsed && (
+                        <div className="pl-3 space-y-0.5 border-l border-border/60 ml-3">
+                          {items.map((n) => {
+                            const fileName = (n.file_path || '').split('/').pop()
+                            const isActive = activeNote?.id === n.id
+                            return (
+                              <button
+                                key={n.id}
+                                type="button"
+                                onClick={() => {
+                                  onOpenNote(n.id)
+                                  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                    setExplorerOpen(false)
+                                  }
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-start gap-2 transition-all ${
+                                  isActive
+                                    ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 border border-orange-500/20'
+                                    : 'hover:bg-secondary/80 text-foreground/90'
+                                }`}
+                              >
+                                <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-75" />
+                                <div className="min-w-0 flex-1">
+                                  <div className={`text-xs truncate ${isActive ? 'font-bold' : 'font-medium'}`}>{n.title}</div>
+                                  {fileName && (
+                                    <div className="text-[10px] font-mono text-muted-foreground truncate">{fileName}</div>
+                                  )}
+                                </div>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+
+                {emptyFolders.length > 0 && (
+                  <div className="pt-2 mt-2 border-t border-border/60">
                     <button
                       type="button"
-                      onClick={() => onStartNewInFolder(folder, label !== folder ? label : '')}
-                      className="p-0.5 rounded hover:bg-secondary text-orange-600 dark:text-orange-400 shrink-0"
-                      title={`Add note in ${folder}`}
-                      aria-label={`Add note in ${folder}`}
+                      onClick={() => setShowEmptyFolders((v) => !v)}
+                      className="w-full flex items-center gap-1.5 px-1.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
                     >
-                      <Plus className="w-3 h-3" />
+                      {showEmptyFolders ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                      <span>Empty task folders ({emptyFolders.length})</span>
                     </button>
+                    {showEmptyFolders && (
+                      <div className="mt-1 space-y-1 pl-2">
+                        {emptyFolders.map(({ folder, label }) => (
+                          <div
+                            key={folder}
+                            className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg hover:bg-secondary/50 text-xs text-muted-foreground"
+                          >
+                            <span className="truncate flex items-center gap-1.5" title={folder}>
+                              <Folder className="w-3 h-3 shrink-0 opacity-60" />
+                              <span className="truncate">{label}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onStartNewInFolder(folder, label !== folder ? label : '')}
+                              className="p-0.5 rounded hover:bg-secondary text-orange-600 dark:text-orange-400 shrink-0"
+                              title={`Add note in ${folder}`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {items.map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => {
-                        onOpenNote(n.id)
-                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
-                          setExplorerOpen(false)
-                        }
-                      }}
-                      className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center gap-2 transition-all ${
-                        activeNote?.id === n.id
-                          ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20'
-                          : 'hover:bg-secondary/80 text-foreground/90'
-                      }`}
-                    >
-                      <FileText className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                      <span className="truncate">{n.title}</span>
-                    </button>
-                  ))}
-                </div>
-              ))
+                )}
+              </>
             )}
           </div>
         </aside>
@@ -261,15 +399,43 @@ export const VaultNoteWorkspace = ({
               <div className="flex-1 min-h-0 flex flex-col">
                 {/* Metadata Bar */}
                 <div className="flex flex-wrap items-center gap-2 px-4 sm:px-6 py-2.5 border-b border-border/70 bg-secondary/15 shrink-0">
-                  <label htmlFor="vault-note-path" className="sr-only">Note file path</label>
-                  <input
-                    id="vault-note-path"
-                    name="vault-note-path"
-                    value={draftPath}
-                    onChange={(e) => onDraftPathChange(e.target.value)}
-                    placeholder="Folder/Note.md"
-                    className="flex-1 min-w-[180px] h-9 px-3 rounded-xl border border-border bg-background text-xs font-mono text-foreground outline-none focus:border-orange-500/50 transition-colors"
-                  />
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[260px]">
+                    <div className="relative flex-1 min-w-[110px] max-w-[180px]">
+                      <Folder className="w-3.5 h-3.5 text-orange-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <label htmlFor="vault-note-folder" className="sr-only">Folder</label>
+                      <input
+                        id="vault-note-folder"
+                        list="vault-folder-options"
+                        value={draftFolder}
+                        onChange={(e) => onDraftPathChange(joinVaultPath(e.target.value, draftFileName))}
+                        placeholder="Folder"
+                        title="Folder name"
+                        className="w-full h-9 pl-8 pr-2.5 rounded-xl border border-border bg-background text-xs font-medium text-foreground outline-none focus:border-orange-500/50 transition-colors"
+                      />
+                      <datalist id="vault-folder-options">
+                        {folderOptions.map((f) => <option key={f} value={f} />)}
+                      </datalist>
+                    </div>
+                    <span className="text-muted-foreground font-mono text-xs select-none">/</span>
+                    <div className="relative flex-[1.5] min-w-[140px]">
+                      <FileText className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <label htmlFor="vault-note-path" className="sr-only">File name</label>
+                      <input
+                        id="vault-note-path"
+                        name="vault-note-path"
+                        value={draftFileName}
+                        onChange={(e) => onDraftPathChange(joinVaultPath(draftFolder, e.target.value))}
+                        onBlur={() => {
+                          if (draftFileName.trim() && !draftFileName.trim().endsWith('.md')) {
+                            onDraftPathChange(joinVaultPath(draftFolder, `${draftFileName.trim()}.md`))
+                          }
+                        }}
+                        placeholder="my-note.md"
+                        title="Markdown file name"
+                        className="w-full h-9 pl-8 pr-3 rounded-xl border border-border bg-background text-xs font-mono text-foreground outline-none focus:border-orange-500/50 transition-colors"
+                      />
+                    </div>
+                  </div>
                   <label htmlFor="vault-note-source-url" className="sr-only">Source URL</label>
                   <input
                     id="vault-note-source-url"
