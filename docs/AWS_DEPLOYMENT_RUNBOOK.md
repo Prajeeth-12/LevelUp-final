@@ -26,6 +26,22 @@ Use this guide to inspect all live endpoints/DNS records or recreate the entire 
 
 ---
 
+## 1b. Where Your API Keys & Config Files Live Locally (and on EC2)
+
+*(All secret files below are `.gitignore`d so they stay on your PC / EC2 and are never pushed to GitHub.)*
+
+| Item | Exact Local / Cloud Location | What's Inside |
+|---|---|---|
+| **Backend Keys (Groq + Gemini)** | `C:\WORKS\VsCode\LevelUp\backend\.env` | `OPENAI_API_KEY` (Groq), `OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_FAST_MODEL`, `EMBEDDING_MODEL`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY` (Gemini), `FIREBASE_SERVICE_ACCOUNT_PATH` |
+| **Firebase Admin Key JSON** | `C:\WORKS\VsCode\LevelUp\backend\firebase-service-account.json` | Firebase Admin service account JSON (same file copied to `/etc/levelup-firebase.json` on EC2) |
+| **Frontend Env Files** | `C:\WORKS\VsCode\LevelUp\frontend\.env` & `C:\WORKS\VsCode\LevelUp\frontend\.env.production` | `VITE_API_URL`, `VITE_FIREBASE_AUTH_DOMAIN` (and the 7 `VITE_FIREBASE_*` values also saved in GitHub Variables) |
+| **AWS CLI Profiles & Keys** | `C:\Users\praje\.aws\credentials` & `C:\Users\praje\.aws\config` | AWS Access Key ID & Secret Key for `--profile levelup` (plus `default` and `claude-bedrock` config sections) |
+| **Production EC2 Env & Key** | EC2 `i-05b0947d7141e3c7b`: `/etc/levelup.env` & `/etc/levelup-firebase.json` | `DATABASE_URL` (RDS endpoint + password), `S3_BUCKET`, `OPENAI_API_KEY`, `EMBEDDING_API_KEY`, Firebase Admin JSON |
+| **GitHub CI/CD Config** | `Prajeeth-12/LevelUp-final` → **Settings → Secrets and variables → Actions** | Secret: `AWS_DEPLOY_ROLE_ARN`; Variables: 7 `VITE_FIREBASE_*` values |
+| **Web Dashboards (Re-generate Keys)** | Groq: `https://console.groq.com/keys` · Gemini: `https://aistudio.google.com/api-keys` · Firebase Admin JSON: `https://console.firebase.google.com/project/levelup-d7753/settings/serviceaccounts/adminsdk` | Create/rotate keys anytime if moving to a new machine or account |
+
+---
+
 ## 2. Step-by-Step Recreation on a New AWS Account (`ap-south-1`)
 
 ### Step 1: S3 Buckets (`ap-south-1`)
