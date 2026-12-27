@@ -47,7 +47,13 @@ export default function McpConsent() {
     try {
       await signInWithPopup(auth, new GoogleAuthProvider())
     } catch (err) {
-      setError(err?.message || 'Google sign-in failed')
+      if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/popup-blocked') {
+        setError(
+          'Google popup was closed or blocked inside this OAuth window. Sign in with Email/Password below, or click "Open Login Tab" and then "Refresh Session".'
+        )
+      } else {
+        setError(err?.message || 'Google sign-in failed')
+      }
     } finally {
       setBusy(false)
     }
@@ -122,6 +128,22 @@ export default function McpConsent() {
             >
               Continue with Google
             </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => window.open('/login', '_blank', 'noopener,noreferrer')}
+                className="h-9 rounded-xl border border-border bg-background hover:bg-secondary text-[11px] font-medium text-foreground transition-colors"
+              >
+                Open Login Tab
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="h-9 rounded-xl border border-border bg-background hover:bg-secondary text-[11px] font-medium text-foreground transition-colors"
+              >
+                Refresh Session
+              </button>
+            </div>
             <div className="relative flex py-1 items-center">
               <div className="flex-grow border-t border-border" />
               <span className="mx-3 text-[10px] uppercase text-muted-foreground">or email</span>

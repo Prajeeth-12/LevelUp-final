@@ -253,24 +253,13 @@ const Profile = () => {
   };
 
   const handleSubmit = async () => {
-    if (!formData.name.trim()) {
+    const resolvedName = formData.name.trim() || getEffectiveUser()?.displayName || getEffectiveUser()?.email?.split('@')[0] || '';
+    if (!resolvedName) {
       toast.error('Please enter your name');
       return;
     }
-    if (!formData.education) {
-      toast.error('Please select your education level');
-      return;
-    }
-    if (formData.skills.length === 0) {
-      toast.error('Please select at least one skill');
-      return;
-    }
-    if (formData.interests.length === 0) {
-      toast.error('Please select at least one career interest');
-      return;
-    }
-    if (!formData.goals.trim()) {
-      toast.error('Please enter your career goals');
+    if (formData.skills.length === 0 && !formData.goals.trim() && !formData.education && formData.interests.length === 0) {
+      toast.error('Please add at least one skill, goal, or profile detail before saving');
       return;
     }
 
@@ -282,20 +271,29 @@ const Profile = () => {
         return;
       }
 
+      const resolvedGoal = formData.goals.trim() || 'Software Engineer';
       const profileData = {
-        name: formData.name.trim(),
-        education: formData.education,
+        name: resolvedName,
+        education: formData.education || '',
         skills: formData.skills,
         interests: formData.interests,
-        goals: formData.goals.trim(),
-        target_role: formData.goals.trim(),
+        goals: resolvedGoal,
+        target_role: resolvedGoal,
         experience: formData.experience ? formData.experience.trim() : ''
       };
 
-      await v1Api.saveProfile(profileData);
+      const saved = await v1Api.saveProfile(profileData);
+      setFormData((prev) => ({
+        ...prev,
+        name: saved?.name ?? profileData.name,
+        education: saved?.education ?? profileData.education,
+        skills: Array.isArray(saved?.skills) ? saved.skills : profileData.skills,
+        interests: Array.isArray(saved?.interests) ? saved.interests : profileData.interests,
+        goals: saved?.goals ?? formData.goals,
+        experience: saved?.experience ?? profileData.experience,
+      }));
 
-      toast.success('Profile saved successfully!');
-      navigate('/dashboard');
+      toast.success('Profile saved! Your skills and details are synced.');
     } catch (error) {
       let errorMessage = 'Failed to save profile. ';
 
@@ -312,6 +310,11 @@ const Profile = () => {
       setIsSubmitting(false);
     }
   };
+
+  const presetSkillNames = new Set(SKILL_OPTIONS.map((s) => s.name));
+  const customSkillsSelected = formData.skills.filter((s) => !presetSkillNames.has(s));
+  const presetDomainNames = new Set(DOMAIN_OPTIONS.map((d) => d.name));
+  const customInterestsSelected = formData.interests.filter((i) => !presetDomainNames.has(i));
 
   const skillsByCategory = SKILL_OPTIONS.reduce((acc, skill) => {
     if (!acc[skill.category]) {
@@ -408,10 +411,23 @@ const Profile = () => {
   return (
     <AppShell>
       <div className="page-container">
-        <div className="page-header">
-          <p className="page-eyebrow">Account</p>
-          <h1 className="page-title">Account & Study Profile</h1>
-          <p className="page-subtitle">Manage your self-study profile, target role, and portable data exports</p>
+        <div className="page-header flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="page-eyebrow">Account</p>
+            <h1 className="page-title">Account & Study Profile</h1>
+            <p className="page-subtitle">Manage your self-study profile, target role, and portable data exports</p>
+          </div>
+          {activeTab === 'profile' && (
+            <Button
+              onClick={handleSubmit}
+              disabled={isSubmitting}
+              type="button"
+              className="bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm px-5 rounded-xl shadow-xs"
+            >
+              {isSubmitting ? 'Saving...' : 'Save Changes'}
+              <Save className="w-3.5 h-3.5 ml-2" />
+            </Button>
+          )}
         </div>
 
         <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1 mb-6">
@@ -725,18 +741,39 @@ const Profile = () => {
               ))}
             </div>
 
-            <div className="pt-3 border-t border-border">
-              <Label htmlFor="custom-skill-input" className="text-xs font-bold text-foreground">Add Custom Skill</Label>
-              <div className="flex gap-2 mt-1.5">
-                <Input
-                  id="custom-skill-input"
-                  placeholder="Type a skill (e.g., GraphQL, Terraform)..."
-                  value={customSkill}
-                  onChange={(e) => setCustomSkill(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomSkill())}
-                  className="bg-background border-border text-foreground placeholder:text-muted-foreground"
-                />
-                <Button onClick={addCustomSkill} type="button" variant="outline" className="rounded-xl border-border">Add</Button>
+            <div className="pt-3 border-t border-border space-y-3">
+              {customSkillsSelected.length > 0 && (
+                <div>
+                  <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Custom Skills Added</span>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {customSkillsSelected.map((skill) => (
+                      <button
+                        key={skill}
+                        type="button"
+                        onClick={() => toggleSkill(skill)}
+                        title="Click to remove"
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-orange-600 text-white shadow-2xs inline-flex items-center gap-1.5 hover:bg-orange-700 transition-colors"
+                      >
+                        <span>{skill}</span>
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <Label htmlFor="custom-skill-input" className="text-xs font-bold text-foreground">Add Custom Skill</Label>
+                <div className="flex gap-2 mt-1.5">
+                  <Input
+                    id="custom-skill-input"
+                    placeholder="Type a skill (e.g., GraphQL, Terraform)..."
+                    value={customSkill}
+                    onChange={(e) => setCustomSkill(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomSkill())}
+                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                  />
+                  <Button onClick={addCustomSkill} type="button" variant="outline" className="rounded-xl border-border">Add</Button>
+                </div>
               </div>
             </div>
           </div>
@@ -783,20 +820,61 @@ const Profile = () => {
               })}
             </div>
 
-            <div className="pt-3 border-t border-border">
-              <Label htmlFor="custom-interest-input" className="text-xs font-bold text-foreground">Add Custom Interest</Label>
-              <div className="flex gap-2 mt-1.5">
-                <Input
-                  id="custom-interest-input"
-                  placeholder="Type a domain interest..."
-                  value={customInterest}
-                  onChange={(e) => setCustomInterest(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomInterest())}
-                  className="bg-background border-border text-foreground placeholder:text-muted-foreground"
-                />
-                <Button onClick={addCustomInterest} type="button" variant="outline" className="rounded-xl border-border">Add</Button>
+            <div className="pt-3 border-t border-border space-y-3">
+              {customInterestsSelected.length > 0 && (
+                <div>
+                  <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Custom Interests Added</span>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {customInterestsSelected.map((interest) => (
+                      <button
+                        key={interest}
+                        type="button"
+                        onClick={() => toggleInterest(interest)}
+                        title="Click to remove"
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-orange-600 text-white shadow-2xs inline-flex items-center gap-1.5 hover:bg-orange-700 transition-colors"
+                      >
+                        <span>{interest}</span>
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <Label htmlFor="custom-interest-input" className="text-xs font-bold text-foreground">Add Custom Interest</Label>
+                <div className="flex gap-2 mt-1.5">
+                  <Input
+                    id="custom-interest-input"
+                    placeholder="Type a domain interest..."
+                    value={customInterest}
+                    onChange={(e) => setCustomInterest(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomInterest())}
+                    className="bg-background border-border text-foreground placeholder:text-muted-foreground"
+                  />
+                  <Button onClick={addCustomInterest} type="button" variant="outline" className="rounded-xl border-border">Add</Button>
+                </div>
               </div>
             </div>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <Button
+              variant="outline"
+              onClick={() => navigate('/dashboard')}
+              type="button"
+              className="text-xs sm:text-sm px-4 rounded-xl border-border hover:bg-secondary"
+            >
+              Back to Dashboard
+            </Button>
+            <Button
+              onClick={handleSubmit}
+              disabled={isSubmitting}
+              type="button"
+              className="bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm px-6 rounded-xl shadow-xs"
+            >
+              {isSubmitting ? 'Saving...' : 'Save Changes'}
+              <Save className="w-3.5 h-3.5 ml-2" />
+            </Button>
           </div>
         </div>
       </div>
