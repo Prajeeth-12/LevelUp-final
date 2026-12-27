@@ -98,7 +98,7 @@ const PhaseCard = ({ phase, index }) => {
             transition={{ duration: 0.2 }}
             className="overflow-hidden border-t border-border/60"
           >
-            <div className="p-4 sm:p-5 space-y-3 bg-secondary/10">
+            <div className="p-3.5 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-2.5 bg-secondary/10">
               {skillDetails.length > 0 ? (
                 skillDetails.map((sd, si) => {
                   const isExp = expandedSkill === si
@@ -193,6 +193,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
   const [adoptLoading, setAdoptLoading] = useState(false)
   const [adoptDone, setAdoptDone] = useState(false)
   const [savedRuns, setSavedRuns] = useState([])
+  const [showIntake, setShowIntake] = useState(() => !loadLocalResult())
 
   const cacheKey = () => {
     const uid = getEffectiveUser()?.uid || 'dev-bypass-user'
@@ -278,6 +279,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
         headers: { Authorization: `Bearer ${token}` }
       })
       setResult(data)
+      setShowIntake(false)
       persistLocalResult(data)
       loadSavedRuns(false)
     } catch (err) {
@@ -381,261 +383,13 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
   const Shell = embedded ? React.Fragment : AppShell
   return (
     <Shell>
-      <div className={`page-container space-y-5 sm:space-y-6 animate-fade-slide-in ${embedded ? '!pt-3 sm:!pt-4' : ''}`}>
-        
-        {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-[10px] font-bold tracking-[0.24em] uppercase text-muted-foreground">
-              AI TUTOR • JD & RESUME MATCH
-            </p>
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-foreground">
-              Match your resume to any <span className="font-serif italic font-normal text-orange-600 dark:text-orange-400">job description</span>.
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground max-w-3xl leading-relaxed">
-              Upload your resume to discover verified proficiencies, identify missing gaps, and generate a step-by-step learning tutor plan.
-            </p>
-          </div>
-        </div>
+      <div className={`page-container space-y-4 animate-fade-slide-in ${embedded ? '!pt-3 sm:!pt-4' : ''}`}>
 
-        {/* ── 2-Step Intake Grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          
-          {/* Step 1: Resume Upload Box */}
-          <div className="lg:col-span-5 card-surface p-6 sm:p-7 flex flex-col justify-between gap-5">
-            <div className="flex flex-col flex-1">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="w-5 h-5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[11px] font-bold flex items-center justify-center">
-                  1
-                </span>
-                <h3 className="font-bold text-sm text-foreground">Upload Resume</h3>
-              </div>
-              <p className="text-xs text-muted-foreground mb-4">
-                Attach your latest CV in PDF, DOCX, or TXT.
-              </p>
-
-              <div
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={handleDrop}
-                onClick={() => document.getElementById('resume-file-input').click()}
-                className={`relative cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition-all flex-1 min-h-[210px] flex flex-col items-center justify-center ${
-                  dragOver
-                    ? 'border-orange-500 bg-orange-500/5'
-                    : file
-                      ? 'border-emerald-500/50 bg-emerald-500/5'
-                      : 'border-border hover:border-orange-500/40 hover:bg-secondary/40'
-                }`}
-              >
-                <input
-                  id="resume-file-input"
-                  type="file"
-                  accept=".pdf,.docx,.txt"
-                  className="hidden"
-                  onChange={(e) => handleFile(e.target.files[0])}
-                />
-
-                {file ? (
-                  <div className="flex flex-col items-center gap-2 py-2">
-                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20">
-                      <CheckCircle2 className="w-5 h-5" />
-                    </div>
-                    <span className="text-xs font-bold text-foreground truncate max-w-[200px]">
-                      {file.name}
-                    </span>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setFile(null) }}
-                      className="text-[11px] font-semibold text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 mt-1"
-                    >
-                      <X className="w-3 h-3" /> Remove & re-upload
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-2 py-4">
-                    <div className="w-10 h-10 rounded-2xl bg-secondary flex items-center justify-center text-muted-foreground group-hover:text-foreground">
-                      <Upload className="w-5 h-5" />
-                    </div>
-                    <span className="text-xs font-bold text-foreground">
-                      Click to choose file <span className="font-normal text-muted-foreground">or drag & drop</span>
-                    </span>
-                    <span className="text-[10px] text-muted-foreground">
-                      PDF, DOCX, TXT • Max 10MB
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Study hours budget */}
-            <div className="pt-3 border-t border-border/60">
-              <div className="flex items-center justify-between text-xs font-bold text-foreground mb-2">
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-orange-500" /> Study Bandwidth
-                </span>
-                <span className="font-mono text-orange-600 dark:text-orange-400">{hoursPerWeek} hrs/week</span>
-              </div>
-              <input
-                type="range"
-                min={4}
-                max={40}
-                value={hoursPerWeek}
-                onChange={(e) => setHoursPerWeek(Number(e.target.value))}
-                className="w-full accent-orange-600 h-1.5 rounded-lg"
-              />
-              <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                <span>4h casual</span>
-                <span>15h balanced</span>
-                <span>40h bootcamp</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Step 2: Target Criteria Box */}
-          <div className="lg:col-span-7 card-surface p-6 sm:p-7 flex flex-col justify-between gap-5">
-            <div className="flex flex-col flex-1">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[11px] font-bold flex items-center justify-center">
-                    2
-                  </span>
-                  <h3 className="font-bold text-sm text-foreground">Target Role or Criteria</h3>
-                </div>
-
-                {jdMode === 'custom' && (
-                  <button
-                    type="button"
-                    onClick={() => setJdText(SAMPLE_JD)}
-                    className="text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline flex items-center gap-1"
-                  >
-                    <Sparkles className="w-3 h-3" /> Load Sample JD
-                  </button>
-                )}
-              </div>
-
-              {/* Mode Pills */}
-              <div className="flex items-center gap-1.5 p-1 bg-secondary/80 rounded-2xl border border-border mb-4">
-                {[
-                  { key: 'custom', label: 'Custom JD', icon: FileText },
-                  { key: 'role',   label: 'By Role',   icon: Briefcase },
-                  { key: 'tool',   label: 'By Stack',  icon: Zap },
-                ].map(({ key, label, icon: Icon }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => { setJdMode(key); if (key === 'custom') setSelectedPreset(null); setError('') }}
-                    className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                      jdMode === key
-                        ? 'bg-card text-foreground border border-border shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Tab Contents */}
-              {jdMode === 'custom' && (
-                <div className="flex-1 flex flex-col">
-                  <textarea
-                    rows={8}
-                    value={jdText}
-                    onChange={(e) => setJdText(e.target.value)}
-                    placeholder="Paste full job description, required qualifications, and technical responsibilities here..."
-                    className="w-full flex-1 min-h-[195px] rounded-2xl border border-border bg-secondary/30 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground p-4 resize-none focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                  />
-                </div>
-              )}
-
-              {jdMode === 'role' && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {ROLES.map((r) => {
-                    const Icon = r.icon
-                    const isSel = selectedPreset === r.jdKey
-                    return (
-                      <button
-                        key={r.jdKey}
-                        type="button"
-                        onClick={() => { setSelectedPreset(r.jdKey); setError('') }}
-                        className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
-                          isSel
-                            ? 'bg-orange-500/10 border-orange-500/40 ring-1 ring-orange-500/20'
-                            : 'bg-secondary/30 border-border hover:bg-secondary hover:border-orange-500/30'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 ${isSel ? 'text-orange-600 dark:text-orange-400' : 'text-muted-foreground'}`} />
-                        <span className="text-xs font-bold text-foreground leading-tight">
-                          {r.title}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-
-              {jdMode === 'tool' && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {TOOLS.map((t) => {
-                    const Icon = t.icon
-                    const isSel = selectedPreset === t.jdKey
-                    return (
-                      <button
-                        key={t.jdKey}
-                        type="button"
-                        onClick={() => { setSelectedPreset(t.jdKey); setError('') }}
-                        className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
-                          isSel
-                            ? 'bg-orange-500/10 border-orange-500/40 ring-1 ring-orange-500/20'
-                            : 'bg-secondary/30 border-border hover:bg-secondary hover:border-orange-500/30'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 ${isSel ? 'text-orange-600 dark:text-orange-400' : 'text-muted-foreground'}`} />
-                        <span className="text-xs font-bold text-foreground leading-tight">
-                          {t.title}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Error banner */}
-            {error && (
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-medium">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* Submit button */}
-            <button
-              type="button"
-              onClick={handleAnalyze}
-              disabled={loading}
-              className="w-full py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Analyzing Match & Gaps...</span>
-                </>
-              ) : (
-                <>
-                  <Zap className="w-4 h-4 fill-white" />
-                  <span>Analyze Skill Gap & Tutor Plan</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* ── Saved Runs Bar ── */}
-        {savedRuns.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-card border border-border text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="font-bold text-muted-foreground shrink-0">Saved Analyses:</span>
+        {/* Compact Top Toolbar: Saved Analyses + New Analysis Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-card border border-border text-xs">
+          {savedRuns.length > 0 ? (
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="font-bold text-muted-foreground shrink-0 hidden sm:inline">Saved Analyses:</span>
               <select
                 aria-label="Select saved skill gap analysis"
                 value={result?.id || savedRuns[0]?.id || ''}
@@ -644,10 +398,11 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
                   if (chosen?.result) {
                     setResult(chosen.result)
                     setAdoptDone(false)
+                    setShowIntake(false)
                     persistLocalResult(chosen.result)
                   }
                 }}
-                className="h-8 px-2.5 rounded-xl bg-secondary/70 border border-border text-foreground font-semibold max-w-xs sm:max-w-md outline-none cursor-pointer"
+                className="h-8 px-2.5 rounded-xl bg-secondary/70 border border-border text-foreground font-semibold max-w-[240px] sm:max-w-md outline-none cursor-pointer"
               >
                 {savedRuns.map((run) => (
                   <option key={run.id} value={run.id}>
@@ -655,28 +410,256 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
                   </option>
                 ))}
               </select>
+              {(result?.id || savedRuns[0]?.id) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targetId = result?.id || savedRuns[0]?.id
+                    if (!targetId) return
+                    try {
+                      await v1Api.deleteGapAnalysis(targetId)
+                      const next = savedRuns.filter((r) => r.id !== targetId)
+                      setSavedRuns(next)
+                      const fallback = next[0]?.result || null
+                      setResult(fallback)
+                      if (!fallback) setShowIntake(true)
+                      persistLocalResult(fallback)
+                    } catch {}
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                  title="Delete selected analysis"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            {(result?.id || savedRuns[0]?.id) && (
+          ) : (
+            <div className="flex items-center gap-2">
+              <Zap className="w-4 h-4 text-orange-500" />
+              <span className="font-bold text-sm text-foreground">JD Skill Gap Analyzer</span>
+            </div>
+          )}
+
+          {result && (
+            <button
+              type="button"
+              onClick={() => setShowIntake((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 border border-border text-foreground font-bold transition-colors shrink-0"
+            >
+              {showIntake ? <X className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5 text-orange-500" />}
+              <span>{showIntake ? 'Hide Form' : 'New Analysis'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* ── Collapsible Compact 2-Step Intake Grid ── */}
+        {(showIntake || !result) && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Step 1: Compact Resume Upload + Bandwidth */}
+            <div className="lg:col-span-5 card-surface p-4 sm:p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-5 h-5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[11px] font-bold flex items-center justify-center">
+                    1
+                  </span>
+                  <h3 className="font-bold text-sm text-foreground">Resume (PDF, DOCX, TXT)</h3>
+                </div>
+
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={handleDrop}
+                  onClick={() => document.getElementById('resume-file-input').click()}
+                  className={`cursor-pointer rounded-2xl border-2 border-dashed px-4 py-4 transition-all flex items-center justify-between gap-3 ${
+                    dragOver
+                      ? 'border-orange-500 bg-orange-500/5'
+                      : file
+                        ? 'border-emerald-500/50 bg-emerald-500/5'
+                        : 'border-border hover:border-orange-500/40 hover:bg-secondary/40'
+                  }`}
+                >
+                  <input
+                    id="resume-file-input"
+                    type="file"
+                    accept=".pdf,.docx,.txt"
+                    className="hidden"
+                    onChange={(e) => handleFile(e.target.files[0])}
+                  />
+                  {file ? (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span className="text-xs font-bold text-foreground truncate">{file.name}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setFile(null) }}
+                        className="text-[11px] font-semibold text-red-600 dark:text-red-400 hover:underline shrink-0"
+                      >
+                        Remove
+                      </button>
+                    </>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center text-muted-foreground shrink-0">
+                        <Upload className="w-4 h-4" />
+                      </div>
+                      <div className="text-left">
+                        <div className="text-xs font-bold text-foreground">Choose file or drag &amp; drop</div>
+                        <div className="text-[10px] text-muted-foreground">Max 10MB</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-border/60">
+                <div className="flex items-center justify-between text-xs font-bold text-foreground mb-1.5">
+                  <span className="flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-orange-500" /> Study Bandwidth
+                  </span>
+                  <span className="font-mono text-orange-600 dark:text-orange-400">{hoursPerWeek} hrs/week</span>
+                </div>
+                <input
+                  type="range"
+                  min={4}
+                  max={40}
+                  value={hoursPerWeek}
+                  onChange={(e) => setHoursPerWeek(Number(e.target.value))}
+                  className="w-full accent-orange-600 h-1.5 rounded-lg"
+                />
+              </div>
+            </div>
+
+            {/* Step 2: Target Criteria Box */}
+            <div className="lg:col-span-7 card-surface p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+              <div className="flex flex-col flex-1">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[11px] font-bold flex items-center justify-center">
+                      2
+                    </span>
+                    <h3 className="font-bold text-sm text-foreground">Target Role or Job Description</h3>
+                  </div>
+
+                  {jdMode === 'custom' && (
+                    <button
+                      type="button"
+                      onClick={() => setJdText(SAMPLE_JD)}
+                      className="text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline flex items-center gap-1"
+                    >
+                      <Sparkles className="w-3 h-3" /> Load Sample JD
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 p-1 bg-secondary/80 rounded-2xl border border-border mb-3">
+                  {[
+                    { key: 'custom', label: 'Custom JD', icon: FileText },
+                    { key: 'role',   label: 'By Role',   icon: Briefcase },
+                    { key: 'tool',   label: 'By Stack',  icon: Zap },
+                  ].map(({ key, label, icon: Icon }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => { setJdMode(key); if (key === 'custom') setSelectedPreset(null); setError('') }}
+                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                        jdMode === key
+                          ? 'bg-card text-foreground border border-border shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {jdMode === 'custom' && (
+                  <textarea
+                    rows={4}
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    placeholder="Paste job description or required skills..."
+                    className="w-full min-h-[110px] rounded-2xl border border-border bg-secondary/30 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground p-3 resize-none focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                  />
+                )}
+
+                {jdMode === 'role' && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {ROLES.map((r) => {
+                      const Icon = r.icon
+                      const isSel = selectedPreset === r.jdKey
+                      return (
+                        <button
+                          key={r.jdKey}
+                          type="button"
+                          onClick={() => { setSelectedPreset(r.jdKey); setError('') }}
+                          className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                            isSel
+                              ? 'bg-orange-500/10 border-orange-500/40 ring-1 ring-orange-500/20'
+                              : 'bg-secondary/30 border-border hover:bg-secondary'
+                          }`}
+                        >
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${isSel ? 'text-orange-600 dark:text-orange-400' : 'text-muted-foreground'}`} />
+                          <span className="text-xs font-bold text-foreground truncate">{r.title}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {jdMode === 'tool' && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {TOOLS.map((t) => {
+                      const Icon = t.icon
+                      const isSel = selectedPreset === t.jdKey
+                      return (
+                        <button
+                          key={t.jdKey}
+                          type="button"
+                          onClick={() => { setSelectedPreset(t.jdKey); setError('') }}
+                          className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                            isSel
+                              ? 'bg-orange-500/10 border-orange-500/40 ring-1 ring-orange-500/20'
+                              : 'bg-secondary/30 border-border hover:bg-secondary'
+                          }`}
+                        >
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${isSel ? 'text-orange-600 dark:text-orange-400' : 'text-muted-foreground'}`} />
+                          <span className="text-xs font-bold text-foreground truncate">{t.title}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {error && (
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-medium">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
               <button
                 type="button"
-                onClick={async () => {
-                  const targetId = result?.id || savedRuns[0]?.id
-                  if (!targetId) return
-                  try {
-                    await v1Api.deleteGapAnalysis(targetId)
-                    const next = savedRuns.filter((r) => r.id !== targetId)
-                    setSavedRuns(next)
-                    const fallback = next[0]?.result || null
-                    setResult(fallback)
-                    persistLocalResult(fallback)
-                  } catch {}
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                title="Delete selected analysis"
+                onClick={handleAnalyze}
+                disabled={loading}
+                className="w-full py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <Trash2 className="w-3.5 h-3.5" /> Remove
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Analyzing Match &amp; Gaps...</span>
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4 fill-white" />
+                    <span>Analyze Skill Gap</span>
+                  </>
+                )}
               </button>
-            )}
+            </div>
           </div>
         )}
 
@@ -684,120 +667,120 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
         <AnimatePresence>
           {result && (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="space-y-6 pt-4"
+              className="space-y-4"
             >
-              {/* Match Stat Cycle Bar */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 p-5 sm:p-6 rounded-3xl bg-card border border-border shadow-xs">
-                <div className="pk-stat pr-4 lg:border-r border-border">
-                  <span className="pk-stat-label">MATCH SCORE</span>
-                  <div className="pk-stat-val text-orange-600 dark:text-orange-400 font-mono">
-                    <span>{Math.round(result.match_percentage)}%</span>
-                    <span className="pk-stat-unit">match</span>
-                  </div>
-                </div>
-
-                <div className="pk-stat pr-4 lg:border-r border-border">
-                  <span className="pk-stat-label">JOB READINESS</span>
-                  <div className="pk-stat-val text-emerald-600 dark:text-emerald-400 font-mono">
-                    <span>{Math.round(result.job_readiness_score)}%</span>
-                    <span className="pk-stat-unit">score</span>
-                  </div>
-                </div>
-
-                <div className="pk-stat pr-4 lg:border-r border-border">
-                  <span className="pk-stat-label">VERIFIED IN RESUME</span>
-                  <div className="pk-stat-val text-blue-600 dark:text-blue-400 font-mono">
-                    <span>{result.matched_skills?.length || 0}</span>
-                    <span className="pk-stat-unit">skills</span>
-                  </div>
-                </div>
-
-                <div className="pk-stat">
-                  <span className="pk-stat-label">GAPS TO MASTER</span>
-                  <div className="pk-stat-val text-amber-600 dark:text-amber-400 font-mono">
-                    <span>{result.missing_skills?.length || 0}</span>
-                    <span className="pk-stat-unit">gaps</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Verified vs Gaps Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                
-                {/* Verified Skills */}
-                <div className="card-surface p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center gap-2 pb-3 border-b border-border">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                    <h3 className="font-bold text-sm text-foreground">
-                      Verified in Your Resume ({result.matched_skills?.length || 0})
-                    </h3>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {result.matched_skills?.length > 0 ? (
-                      result.matched_skills.map((s, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
-                        >
-                          <Check className="w-3 h-3 text-emerald-500" />
-                          {s}
-                        </span>
-                      ))
-                    ) : (
-                      <p className="text-xs text-muted-foreground italic">No matching skills detected in CV.</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Missing Skills */}
-                <div className="card-surface p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center gap-2 pb-3 border-b border-border">
-                    <XCircle className="w-5 h-5 text-orange-500" />
-                    <h3 className="font-bold text-sm text-foreground">
-                      Identified Gaps to Learn ({result.missing_skills?.length || 0})
-                    </h3>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {result.missing_skills?.length > 0 ? (
-                      result.missing_skills.map((s, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/20"
-                        >
-                          <Target className="w-3 h-3 text-orange-500" />
-                          {s}
-                        </span>
-                      ))
-                    ) : (
-                      <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                        🎉 Perfect 100% match! You meet all requirements for this JD.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* ── Tutor Structured Learning Roadmap ── */}
-              {result.learning_velocity?.roadmap?.length > 0 && (
-                <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              {/* Single Merged Summary + Verified vs Gaps Card */}
+              <div className="card-surface p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/70">
+                  <div className="flex flex-wrap items-baseline gap-4">
                     <div>
-                      <h3 className="font-bold text-lg text-foreground font-serif italic">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mr-2">Match</span>
+                      <span className="text-xl font-bold font-mono text-orange-600 dark:text-orange-400">
+                        {Math.round(result.match_percentage)}%
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mr-2">Readiness</span>
+                      <span className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                        {Math.round(result.job_readiness_score)}%
+                      </span>
+                    </div>
+                  </div>
+                  {result.target_role && (
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-secondary text-foreground border border-border">
+                      {result.target_role}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      <span>Verified in Resume ({result.matched_skills?.length || 0})</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.matched_skills?.length > 0 ? (
+                        result.matched_skills.map((s, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                          >
+                            <Check className="w-3 h-3 text-emerald-500" />
+                            {s}
+                          </span>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground italic">No matching skills detected.</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                      <XCircle className="w-4 h-4 text-orange-500" />
+                      <span>Gaps to Learn ({result.missing_skills?.length || 0})</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.missing_skills?.length > 0 ? (
+                        result.missing_skills.map((s, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/20"
+                          >
+                            <Target className="w-3 h-3 text-orange-500" />
+                            {s}
+                          </span>
+                        ))
+                      ) : (
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                          🎉 100% match!
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ── Tutor Structured Learning Roadmap (with Set as My Roadmap in header) ── */}
+              {result.learning_velocity?.roadmap?.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-base text-foreground font-serif italic">
                         Tailored Tutor Roadmap
                       </h3>
                       <p className="text-xs text-muted-foreground">
-                        Step-by-step trajectory to close your {result.missing_skills?.length || 0} gaps in ~{result.learning_velocity.weeks_to_readiness || 6} weeks.
+                        Close {result.missing_skills?.length || 0} gaps in ~{result.learning_velocity.weeks_to_readiness || 6} weeks ({result.learning_velocity.total_estimated_hours}h total).
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-foreground bg-secondary px-3 py-1.5 rounded-xl border border-border">
-                        {result.learning_velocity.total_estimated_hours}h total study
-                      </span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={adoptDone ? () => navigate('/tasks') : handleAdoptRoadmap}
+                      disabled={adoptLoading}
+                      className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {adoptLoading ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Saving...</span>
+                        </>
+                      ) : adoptDone ? (
+                        <>
+                          <span>View Tasks Board</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          <Map className="w-3.5 h-3.5" />
+                          <span>Set as My Roadmap</span>
+                        </>
+                      )}
+                    </button>
                   </div>
 
                   <div className="space-y-3">
@@ -807,61 +790,6 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
                   </div>
                 </div>
               )}
-
-              {/* ── Bottom Action Bar ── */}
-              <div className="card-surface p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                  <h4 className="font-bold text-sm text-foreground">
-                    {adoptDone ? '✨ Roadmap Saved to Workspace!' : 'Save as Active Learning Roadmap'}
-                  </h4>
-                  <p className="text-xs text-muted-foreground mt-0.5 max-w-md">
-                    {adoptDone
-                      ? 'Your skills and phase milestone tasks are now active in your Tasks & Skills tabs.'
-                      : 'Automatically adds missing skills to your Portfolio and schedules Phase 1 tasks on your board.'}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/learning-path', {
-                      state: {
-                        resumeSkills: result.matched_skills,
-                        missingSkills: result.missing_skills,
-                        targetRole: selectedPreset || 'Target Role',
-                      }
-                    })}
-                    className="px-4 py-2.5 rounded-2xl bg-secondary hover:bg-secondary/80 text-foreground font-bold text-xs border border-border transition-all flex items-center gap-1.5"
-                  >
-                    <Compass className="w-4 h-4 text-orange-500" />
-                    <span>Personalize in Recommender</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={adoptDone ? () => navigate('/tasks') : handleAdoptRoadmap}
-                    disabled={adoptLoading}
-                    className="px-5 py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {adoptLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Saving...</span>
-                      </>
-                    ) : adoptDone ? (
-                      <>
-                        <span>View Tasks Board</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    ) : (
-                      <>
-                        <Map className="w-4 h-4" />
-                        <span>Set as My Roadmap</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
             </motion.div>
           )}
         </AnimatePresence>
