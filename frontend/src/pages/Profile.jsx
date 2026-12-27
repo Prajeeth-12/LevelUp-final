@@ -411,23 +411,10 @@ const Profile = () => {
   return (
     <AppShell>
       <div className="page-container">
-        <div className="page-header flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="page-eyebrow">Account</p>
-            <h1 className="page-title">Account & Study Profile</h1>
-            <p className="page-subtitle">Manage your self-study profile, target role, and portable data exports</p>
-          </div>
-          {activeTab === 'profile' && (
-            <Button
-              onClick={handleSubmit}
-              disabled={isSubmitting}
-              type="button"
-              className="bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm px-5 rounded-xl shadow-xs"
-            >
-              {isSubmitting ? 'Saving...' : 'Save Changes'}
-              <Save className="w-3.5 h-3.5 ml-2" />
-            </Button>
-          )}
+        <div className="page-header">
+          <p className="page-eyebrow">Account</p>
+          <h1 className="page-title">Account & Study Profile</h1>
+          <p className="page-subtitle">Manage your self-study profile, target role, and portable data exports</p>
         </div>
 
         <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1 mb-6">
@@ -680,26 +667,6 @@ const Profile = () => {
                 />
               </div>
             </div>
-
-            <div className="flex justify-end gap-3 pt-4 border-t border-border">
-              <Button
-                variant="outline"
-                onClick={() => navigate('/dashboard')}
-                type="button"
-                className="text-xs sm:text-sm px-4 rounded-xl border-border hover:bg-secondary"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-                type="button"
-                className="bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm px-6 rounded-xl shadow-xs"
-              >
-                {isSubmitting ? 'Saving...' : 'Save Changes'}
-                <Save className="w-3.5 h-3.5 ml-2" />
-              </Button>
-            </div>
           </div>
         </div>
 
@@ -856,26 +823,26 @@ const Profile = () => {
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button
-              variant="outline"
-              onClick={() => navigate('/dashboard')}
-              type="button"
-              className="text-xs sm:text-sm px-4 rounded-xl border-border hover:bg-secondary"
-            >
-              Back to Dashboard
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={isSubmitting}
-              type="button"
-              className="bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm px-6 rounded-xl shadow-xs"
-            >
-              {isSubmitting ? 'Saving...' : 'Save Changes'}
-              <Save className="w-3.5 h-3.5 ml-2" />
-            </Button>
-          </div>
+        <div className="xl:col-span-12 flex justify-end gap-3 pt-2">
+          <Button
+            variant="outline"
+            onClick={() => navigate('/dashboard')}
+            type="button"
+            className="text-xs sm:text-sm px-4 rounded-xl border-border hover:bg-secondary"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            type="button"
+            className="bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm px-6 rounded-xl shadow-xs"
+          >
+            {isSubmitting ? 'Saving...' : 'Save Changes'}
+            <Save className="w-3.5 h-3.5 ml-2" />
+          </Button>
         </div>
       </div>
       )}
