@@ -193,7 +193,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
   const [adoptLoading, setAdoptLoading] = useState(false)
   const [adoptDone, setAdoptDone] = useState(false)
   const [savedRuns, setSavedRuns] = useState([])
-  const [showIntake, setShowIntake] = useState(() => !loadLocalResult())
+  const [showIntake, setShowIntake] = useState(false)
 
   const cacheKey = () => {
     const uid = getEffectiveUser()?.uid || 'dev-bypass-user'
@@ -296,6 +296,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
               headers: { Authorization: `Bearer ${retryToken}` }
             })
             setResult(data)
+            setShowIntake(false)
             persistLocalResult(data)
             loadSavedRuns(false)
             return
