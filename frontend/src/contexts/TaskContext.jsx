@@ -60,8 +60,17 @@ export const TaskProvider = ({ children }) => {
     }
 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      const uid = user?.uid || localStorage.getItem('levelup_guest_user_id') || 'guest_user'
-      connectTasks(uid)
+      if (!user?.uid) {
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot()
+          unsubscribeSnapshot = null
+        }
+        setUserId(null)
+        setTasks([])
+        setLoading(false)
+        return
+      }
+      connectTasks(user.uid)
     })
 
     return () => {

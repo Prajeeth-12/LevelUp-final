@@ -28,8 +28,13 @@ export const GoalProvider = ({ children }) => {
       return
     }
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      const uid = user?.uid || localStorage.getItem('levelup_guest_user_id') || 'guest_user'
-      await load(uid)
+      if (!user?.uid) {
+        setUserId(null)
+        setGoals([])
+        setLoading(false)
+        return
+      }
+      await load(user.uid)
     })
     return () => unsubscribe()
   }, [])

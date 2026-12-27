@@ -152,10 +152,17 @@ const Profile = () => {
     loadMcpKeys();
   }, []);
 
+  const resolveMcpUrl = (backendUrl) => {
+    if (typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      return `${window.location.origin}/mcp`;
+    }
+    return backendUrl || `${window.location.origin}/mcp`;
+  };
+
   const loadMcpKeys = async () => {
     try {
       const res = await v1Api.listMcpKeys();
-      setMcpInfo({ mcp_url: res?.mcp_url || `${window.location.origin}/mcp`, keys: res?.keys || [] });
+      setMcpInfo({ mcp_url: resolveMcpUrl(res?.mcp_url), keys: res?.keys || [] });
     } catch {}
   };
 
@@ -165,7 +172,7 @@ const Profile = () => {
       const res = await v1Api.createMcpKey(mcpKeyName.trim() || 'Google / Gemini MCP');
       setNewMcpToken(res.token || '');
       setMcpInfo((prev) => ({
-        mcp_url: res.mcp_url || prev.mcp_url,
+        mcp_url: resolveMcpUrl(res.mcp_url) || prev.mcp_url,
         keys: [res, ...(prev.keys || [])],
       }));
       toast.success('Generated custom MCP key');
