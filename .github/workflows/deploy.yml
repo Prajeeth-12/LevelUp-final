@@ -95,10 +95,10 @@ jobs:
           {
             "commands": [
               "set -e",
-              "aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 535002892953.dkr.ecr.ap-south-1.amazonaws.com",
-              "docker pull 535002892953.dkr.ecr.ap-south-1.amazonaws.com/levelup-backend:latest",
+              "aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 582433957876.dkr.ecr.ap-south-1.amazonaws.com",
+              "docker pull 582433957876.dkr.ecr.ap-south-1.amazonaws.com/levelup-backend:latest",
               "docker rm -f levelup-backend || true",
-              "docker run -d --name levelup-backend --restart unless-stopped --env-file /etc/levelup.env -v /etc/levelup-firebase.json:/app/firebase-service-account.json:ro -p 8000:8000 535002892953.dkr.ecr.ap-south-1.amazonaws.com/levelup-backend:latest",
+              "docker run -d --name levelup-backend --restart unless-stopped --env-file /etc/levelup.env -v /etc/levelup-firebase.json:/app/firebase-service-account.json:ro -p 8000:8000 582433957876.dkr.ecr.ap-south-1.amazonaws.com/levelup-backend:latest",
               "for i in $(seq 1 15); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done",
               "curl -fsS http://127.0.0.1:8000/health",
               "docker image prune -f"
@@ -106,17 +106,17 @@ jobs:
           }
           EOF
           CMD_ID=$(aws ssm send-command \
-            --instance-ids i-05b0947d7141e3c7b \
+            --instance-ids i-02e3f969dd266bfaa \
             --document-name "AWS-RunShellScript" \
             --parameters file://ssm_params.json \
             --region ap-south-1 \
             --query "Command.CommandId" \
             --output text)
           echo "SSM Command ID: $CMD_ID"
-          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id i-05b0947d7141e3c7b --region ap-south-1 || true
-          STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-05b0947d7141e3c7b --region ap-south-1 --query "Status" --output text)
-          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-05b0947d7141e3c7b --region ap-south-1 --query "StandardOutputContent" --output text
-          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-05b0947d7141e3c7b --region ap-south-1 --query "StandardErrorContent" --output text
+          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id i-02e3f969dd266bfaa --region ap-south-1 || true
+          STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-02e3f969dd266bfaa --region ap-south-1 --query "Status" --output text)
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-02e3f969dd266bfaa --region ap-south-1 --query "StandardOutputContent" --output text
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id i-02e3f969dd266bfaa --region ap-south-1 --query "StandardErrorContent" --output text
           test "$STATUS" = "Success"
 
   deploy-frontend:
@@ -163,10 +163,10 @@ jobs:
 
       - name: Sync assets to S3 & invalidate CloudFront
         run: |
-          aws s3 sync frontend/dist/assets s3://levelup-web-535002892953-aps1/assets \
+          aws s3 sync frontend/dist/assets s3://levelup-web-582433957876-aps1/assets \
             --cache-control "public,max-age=31536000,immutable" --delete
-          aws s3 sync frontend/dist s3://levelup-web-535002892953-aps1 \
+          aws s3 sync frontend/dist s3://levelup-web-582433957876-aps1 \
             --exclude "assets/*" \
             --cache-control "public,max-age=0,must-revalidate" --delete
           aws cloudfront create-invalidation \
-            --distribution-id E17CTPN386UUJH --paths "/*"
+            --distribution-id E6AOTIF6C9BTD --paths "/*"

@@ -9,20 +9,21 @@ Use this guide to inspect all live endpoints/DNS records or recreate the entire 
 | Purpose | Value | Where Configured |
 |---|---|---|
 | **Production App** | `https://levelup.prajeeth.tech` | CloudFront Alias + Namify DNS |
-| **DNS CNAME (`levelup`)** | `levelup.prajeeth.tech` → `dylgju23kou8n.cloudfront.net` | Namify DNS Manager *(update target to new CloudFront domain on recreation)* |
+| **DNS CNAME (`levelup`)** | `levelup.prajeeth.tech` → `dp0bbsqx168cn.cloudfront.net` | Namify DNS Manager *(update target to new CloudFront domain on recreation)* |
 | **ACM SSL Certificate** | `levelup.prajeeth.tech` *(must be created in **`us-east-1`**)* | AWS Certificate Manager (`us-east-1`) + DNS CNAME validation in Namify |
 | **MCP Server URL** | `https://levelup.prajeeth.tech/mcp` | Gemini Custom Connected App |
 | **OAuth Discovery** | `https://levelup.prajeeth.tech/.well-known/oauth-authorization-server` | FastAPI MCP router via CloudFront |
 | **Firebase Auth Handler** | `https://levelup.prajeeth.tech/__/auth/handler` | Google Cloud Console → OAuth 2.0 Authorized Redirect URIs |
 | **GitHub Repository** | `https://github.com/Prajeeth-12/LevelUp-final` | Branch: `feat/modular-dbms-saas` (merge to `main` when ready) |
 
-### Current AWS Account Reference (`535002892953` — `ap-south-1`)
-- **Free Tier Note:** 12-Month Free Tier on `535002892953` expires **December 31, 2026**.
-- **CloudFront (`E17CTPN386UUJH`):** `dylgju23kou8n.cloudfront.net` (Free Flat-Rate Plan, 5 behaviors max)
-- **EC2 (`i-05b0947d7141e3c7b`):** `t2.micro`, `65.0.179.223` (`ec2-65-0-179-223.ap-south-1.compute.amazonaws.com`), SG `sg-0f1d2c6b10bd95ad6`, IAM Profile `LevelUpEC2Role`
-- **RDS (`levelup-postgres`):** `db.t4g.micro`, PostgreSQL `18.3`, DB `levelup`, `20GB`, private (`PubliclyAccessible: false`), endpoint `levelup-postgres.cv4yswys6t1d.ap-south-1.rds.amazonaws.com:5432`
-- **S3 Frontend Bucket:** `levelup-web-535002892953-aps1`
-- **ECR Repository:** `535002892953.dkr.ecr.ap-south-1.amazonaws.com/levelup-backend`
+### Current AWS Account Reference (`582433957876` — `ap-south-1` / `--profile levelup-new`)
+- **Free Tier Note:** `FREE` plan ACTIVE on `582433957876` with `$100.00 USD` credits until **June 27, 2027** (migrated off `535002892953`, whose EC2 is stopped and RDS deleted with snapshot `levelup-final-2026-12`).
+- **CloudFront (`E6AOTIF6C9BTD`):** `dp0bbsqx168cn.cloudfront.net` (Free Flat-Rate Plan, 5 behaviors max, OAC `E2P57DAU7NU0TU`)
+- **EC2 (`i-02e3f969dd266bfaa`):** `t3.micro`, `65.0.45.195` (`ec2-65-0-45-195.ap-south-1.compute.amazonaws.com`), SG `sg-0e27cfa907003d750`, IAM Profile `LevelUpEC2Role`
+- **RDS (`levelup-postgres`):** `db.t4g.micro`, PostgreSQL `18.7`, DB `levelup`, `20GB`, private (`PubliclyAccessible: false`), endpoint `levelup-postgres.cp2mwuoqc5ci.ap-south-1.rds.amazonaws.com:5432`
+- **S3 Frontend Bucket:** `levelup-web-582433957876-aps1`
+- **S3 Vault Bucket:** `levelup-vault-582433957876-aps1`
+- **ECR Repository:** `582433957876.dkr.ecr.ap-south-1.amazonaws.com/levelup-backend`
 
 ---
 
@@ -36,7 +37,7 @@ Use this guide to inspect all live endpoints/DNS records or recreate the entire 
 | **Firebase Admin Key JSON** | `C:\WORKS\VsCode\LevelUp\backend\firebase-service-account.json` | Firebase Admin service account JSON (same file copied to `/etc/levelup-firebase.json` on EC2) |
 | **Frontend Env Files** | `C:\WORKS\VsCode\LevelUp\frontend\.env` & `C:\WORKS\VsCode\LevelUp\frontend\.env.production` | `VITE_API_URL`, `VITE_FIREBASE_AUTH_DOMAIN` (and the 7 `VITE_FIREBASE_*` values also saved in GitHub Variables) |
 | **AWS CLI Profiles & Keys** | `C:\Users\praje\.aws\credentials` & `C:\Users\praje\.aws\config` | AWS Access Key ID & Secret Key for `--profile levelup` (plus `default` and `claude-bedrock` config sections) |
-| **Production EC2 Env & Key** | EC2 `i-05b0947d7141e3c7b`: `/etc/levelup.env` & `/etc/levelup-firebase.json` | `DATABASE_URL` (RDS endpoint + password), `S3_BUCKET`, `OPENAI_API_KEY`, `EMBEDDING_API_KEY`, Firebase Admin JSON |
+| **Production EC2 Env & Key** | EC2 `i-02e3f969dd266bfaa`: `/etc/levelup.env` & `/etc/levelup-firebase.json` | `DATABASE_URL` (RDS endpoint + password), `S3_BUCKET`, `OPENAI_API_KEY`, `EMBEDDING_API_KEY`, Firebase Admin JSON |
 | **GitHub CI/CD Config** | `Prajeeth-12/LevelUp-final` → **Settings → Secrets and variables → Actions** | Secret: `AWS_DEPLOY_ROLE_ARN`; Variables: 7 `VITE_FIREBASE_*` values |
 | **Web Dashboards (Re-generate Keys)** | Groq: `https://console.groq.com/keys` · Gemini: `https://aistudio.google.com/api-keys` · Firebase Admin JSON: `https://console.firebase.google.com/project/levelup-d7753/settings/serviceaccounts/adminsdk` | Create/rotate keys anytime if moving to a new machine or account |
 
